@@ -395,7 +395,13 @@
     .order-photos-table { table-layout: fixed; width: 100%; min-width: 0; }
     .order-photos-table th:nth-child(1) { width: 40px; }
     .order-photos-table th:nth-child(3) { width: 130px; }
-    .order-photos-table th:nth-child(4) { width: 208px; }
+    .order-photos-table th:nth-child(4) { width: 196px; }
+    .order-photos-table .table-actions .btn {
+        white-space: normal;
+        line-height: 1.25;
+        padding-left: 8px;
+        padding-right: 8px;
+    }
     .order-photos-table .sheet-time { white-space: normal; }
     .order-photos-table .doc-name {
         display: -webkit-box;
