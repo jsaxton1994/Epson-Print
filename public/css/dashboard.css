@@ -375,34 +375,37 @@
 .sheet-time { display: inline-block; margin-top: 2px; font-size: .75rem; color: var(--muted); white-space: nowrap; }
 .sheet-time.is-short { color: #9a6400; font-weight: 600; }
 
-/* Quality choice on the per-photo reprint action. */
+/* --------------------------------------------------------------------------
+   Order photo table
+   --------------------------------------------------------------------------
+   Shared pieces first: a row's actions are Print, Preview and Download on one
+   compact line, with the reprint controls (quality picker plus its two
+   buttons) on the line underneath. Phones turn each photo into a card, which
+   is the second block below. */
+
+.table-actions { display: inline-flex; gap: 6px; justify-content: flex-end; align-items: center; }
+.table-actions form { display: inline-flex; }
+
 .reprint-form { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 .reprint-form .select { height: auto; padding: 5px 8px; font-size: .78rem; }
 
-/* The order photo table: row actions wrap instead of forcing a very wide
-   table, and on a phone each photo becomes its own card. */
 .order-photos-table .cell-actions { white-space: normal; }
-.order-photos-table .table-actions { flex-wrap: wrap; justify-content: flex-end; }
+.order-photos-table .table-actions { flex-wrap: wrap; }
 .order-photos-table .doc-cell,
 .order-photos-table .doc-text { min-width: 0; }
 .order-photos-table .doc-name,
 .order-photos-table .doc-meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 
 /* Anything wider than a phone: the order panel is a narrow column, so the
-   table's columns are fixed and the name wraps over two lines. The row actions
-   then fit the panel instead of widening the table into a sideways scroll. */
+   table's columns are fixed and the photo name wraps over two lines. The row
+   actions stay short — one line of tools, then the reprint controls — so a row
+   fits the panel instead of widening the table into a sideways scroll. */
 @media (min-width: 761px) {
     .order-photos-table { table-layout: fixed; width: 100%; min-width: 0; }
     .order-photos-table th:nth-child(1) { width: 40px; }
-    .order-photos-table th:nth-child(3) { width: 130px; }
-    .order-photos-table th:nth-child(4) { width: 196px; }
-    .order-photos-table .table-actions .btn {
-        white-space: normal;
-        line-height: 1.25;
-        padding-left: 8px;
-        padding-right: 8px;
-    }
-    .order-photos-table .sheet-time { white-space: normal; }
+    .order-photos-table th:nth-child(3) { width: 116px; }
+    .order-photos-table th:nth-child(4) { width: 248px; }
+
     .order-photos-table .doc-name {
         display: -webkit-box;
         white-space: normal;
@@ -410,13 +413,36 @@
         -webkit-line-clamp: 2;
         -webkit-box-orient: vertical;
     }
-    .order-photos-table .table-actions { flex-direction: column; align-items: stretch; }
-    .order-photos-table .table-actions > .btn,
-    .order-photos-table .table-actions form { width: 100%; }
-    .order-photos-table .table-actions .btn { justify-content: center; }
-    .order-photos-table .reprint-form { width: 100%; }
-    .order-photos-table .reprint-form .select { flex: 0 0 86px; }
-    .order-photos-table .reprint-form .btn { flex: 1 1 auto; }
+    .order-photos-table .sheet-time { white-space: normal; }
+
+    /* Tools line: Print, Preview and Download as one compact row. */
+    .order-photos-table .table-actions {
+        flex-direction: row;
+        gap: 6px 4px;
+    }
+    .order-photos-table .table-actions .btn {
+        flex: 0 0 auto;
+        padding: 5px 8px;
+        font-size: .76rem;
+        gap: 5px;
+        line-height: 1.25;
+        white-space: nowrap;
+    }
+    .order-photos-table .table-actions .btn .icon { width: 14px; height: 14px; }
+
+    /* Reprint line: picker and "Printed badly — reprint" side by side, with
+       Send now beneath them, on its own full-width line below the tools. */
+    .order-photos-table .reprint-form {
+        order: 1;
+        flex: 0 0 100%;
+        display: grid;
+        grid-template-columns: 84px minmax(0, 1fr);
+        gap: 4px;
+        width: 100%;
+    }
+    .order-photos-table .reprint-form .select { width: 100%; }
+    .order-photos-table .reprint-form .btn { white-space: normal; }
+    .order-photos-table .reprint-form .btn[name="send_now"] { grid-column: 1 / -1; }
 }
 
 @media (max-width: 760px) {
@@ -444,9 +470,6 @@
     .order-photos-table .reprint-form .select { flex: 0 0 100px; }
     .order-photos-table .reprint-form .btn { flex: 1 1 auto; justify-content: center; }
 }
-
-.table-actions { display: inline-flex; gap: 6px; justify-content: flex-end; align-items: center; }
-.table-actions form { display: inline-flex; }
 
 /* --------------------------------------------------------------------------
    Filter bar
