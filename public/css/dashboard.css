@@ -376,8 +376,40 @@
 .sheet-time.is-short { color: #9a6400; font-weight: 600; }
 
 /* Quality choice on the per-photo reprint action. */
-.reprint-form { display: inline-flex; gap: 6px; align-items: center; }
+.reprint-form { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 .reprint-form .select { height: auto; padding: 5px 8px; font-size: .78rem; }
+
+/* The order photo table: row actions wrap instead of forcing a very wide
+   table, and on a phone each photo becomes its own card. */
+.order-photos-table .cell-actions { white-space: normal; }
+.order-photos-table .table-actions { flex-wrap: wrap; justify-content: flex-end; }
+.order-photos-table .doc-name { overflow-wrap: anywhere; }
+
+@media (max-width: 760px) {
+    .order-photos-table,
+    .order-photos-table tbody { display: block; min-width: 0; }
+    .order-photos-table thead { display: none; }
+    .order-photos-table tbody tr {
+        position: relative;
+        display: block;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 12px;
+        margin: 0 0 10px;
+        background: #fff;
+    }
+    .order-photos-table tbody td { display: block; padding: 0; border: 0; }
+    .order-photos-table .col-size,
+    .order-photos-table .col-job { display: none; }
+    .order-photos-table .cell-check { position: absolute; top: 10px; right: 10px; width: auto; }
+    .order-photos-table td:nth-child(4) { margin-top: 8px; }
+    .order-photos-table .cell-actions { margin-top: 10px; }
+    .order-photos-table .table-actions { flex-direction: column; align-items: stretch; gap: 6px; justify-content: flex-start; }
+    .order-photos-table .table-actions form { display: flex; width: 100%; gap: 6px; }
+    .order-photos-table .table-actions .btn { flex: 1 1 auto; justify-content: center; }
+    .order-photos-table .reprint-form { display: flex; width: 100%; gap: 6px; }
+    .order-photos-table .reprint-form .select { flex: 0 0 100px; }
+}
 
 .table-actions { display: inline-flex; gap: 6px; justify-content: flex-end; align-items: center; }
 .table-actions form { display: inline-flex; }

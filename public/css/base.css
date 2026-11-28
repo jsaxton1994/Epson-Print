@@ -893,6 +893,11 @@ hr {
     width: 100%;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
+
+    /* Contain absolutely positioned children (visually hidden labels, tooltips)
+       in the scroll box: without this one of them escapes the wrapper and
+       stretches the whole page, so a phone pans and the menu shows through. */
+    position: relative;
 }
 
 .table {

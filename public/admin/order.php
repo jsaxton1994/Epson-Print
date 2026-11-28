@@ -727,16 +727,16 @@ app_start('admin', 'orders', 'Order ' . $order['reference'], $count . ' photo' .
                 </div>
             <?php endif; ?>
             <div class="table-wrap">
-                <table class="table">
+                <table class="table order-photos-table">
                     <thead>
                     <tr>
                         <th class="cell-check">
                             <input type="checkbox" data-check-all="order-photos" aria-label="Select every photo in this order">
                         </th>
                         <th>Photo</th>
-                        <th class="nowrap">Size</th>
+                        <th class="nowrap col-size">Size</th>
                         <th>Status</th>
-                        <th class="nowrap">Epson job</th>
+                        <th class="nowrap col-job">Epson job</th>
                         <th></th>
                     </tr>
                     </thead>
@@ -764,7 +764,7 @@ app_start('admin', 'orders', 'Order ' . $order['reference'], $count . ' photo' .
                                     <p class="photo-error"><?= e($photo['error_message']) ?></p>
                                 <?php endif; ?>
                             </td>
-                            <td class="nowrap muted"><?= (int) $photo['image_width'] > 0 ? (int) $photo['image_width'] . ' × ' . (int) $photo['image_height'] : '—' ?></td>
+                            <td class="nowrap muted col-size"><?= (int) $photo['image_width'] > 0 ? (int) $photo['image_width'] . ' × ' . (int) $photo['image_height'] : '—' ?></td>
                             <td>
                                 <?= status_badge($photo['status']) ?>
                                 <?php $printingFor = $photo['status'] === 'printing'
@@ -788,7 +788,7 @@ app_start('admin', 'orders', 'Order ' . $order['reference'], $count . ' photo' .
                                     </span>
                                 <?php endif; ?>
                             </td>
-                            <td class="mono muted nowrap"><?= e($photo['epson_job_id'] ?: '—') ?></td>
+                            <td class="mono muted nowrap col-job"><?= e($photo['epson_job_id'] ?: '—') ?></td>
                             <td class="cell-actions">
                                 <div class="table-actions">
                                     <?php if ($epson->isConnected() && $order['status'] !== 'cancelled'): ?>
@@ -820,8 +820,7 @@ app_start('admin', 'orders', 'Order ' . $order['reference'], $count . ' photo' .
                                             <?= csrf_field() ?>
                                             <input type="hidden" name="action" value="reprint_photo">
                                             <input type="hidden" name="photo_id" value="<?= (int) $photo['id'] ?>">
-                                            <label class="sr-only" for="reprint_quality_<?= (int) $photo['id'] ?>">Quality for this reprint</label>
-                                            <select class="select" id="reprint_quality_<?= (int) $photo['id'] ?>" name="reprint_quality">
+                                            <select class="select" id="reprint_quality_<?= (int) $photo['id'] ?>" name="reprint_quality" aria-label="Quality for this reprint">
                                                 <?php foreach (quality_options() as $value => $label): ?>
                                                     <option value="<?= e($value) ?>"<?= $reprintQuality === $value ? ' selected' : '' ?>><?= e(explode(' — ', $label)[0]) ?></option>
                                                 <?php endforeach; ?>
