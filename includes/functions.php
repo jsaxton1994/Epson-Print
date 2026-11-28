@@ -1519,6 +1519,7 @@ function order_photo_columns(): string
 {
     return 'id, order_id, file_name, mime_type, file_size, image_width, image_height,
             position, status, epson_job_id, error_message, printed_at, created_at'
+        . (print_started_column_ready() ? ', print_started_at' : '')
         . (order_photo_kind_column_ready() ? ', kind' : '');
 }
 
@@ -2082,6 +2083,56 @@ function photo_printing_minutes(?string $startedAt): ?int
     $timestamp = strtotime($startedAt);
 
     return $timestamp === false ? null : max(0, (int) floor((time() - $timestamp) / 60));
+}
+
+/**
+ * How long one finished sheet spent on the printer, in seconds.
+ *
+ * Measured from the moment the job was started to the first status check that
+ * saw it complete, so it carries at most one poll interval of slack. A page
+ * that only partly printed comes off the printer early, which is what makes a
+ * blank or banded sheet show up here.
+ */
+function photo_sheet_seconds(array $photo): ?int
+{
+    if (!print_started_column_ready()) {
+        return null;
+    }
+
+    $started = trim((string) ($photo['print_started_at'] ?? ''));
+    $printed = trim((string) ($photo['printed_at'] ?? ''));
+
+    $from = $started !== '' ? strtotime($started) : false;
+    $to   = $printed !== '' ? strtotime($printed) : false;
+
+    if ($from === false || $to === false || $to < $from) {
+        return null;
+    }
+
+    return $to - $from;
+}
+
+/**
+ * A sheet that finished far sooner than a normal one — usually a partial print.
+ */
+function photo_sheet_is_short(int $seconds): bool
+{
+    return $seconds < max(30, (int) round(sheet_seconds_estimate() * 0.6));
+}
+
+/** "1 min 48 s" — a sheet time, where the seconds matter. */
+function sheet_seconds_label(int $seconds): string
+{
+    $seconds = max(0, $seconds);
+
+    if ($seconds < 60) {
+        return $seconds . ' s';
+    }
+
+    $minutes = intdiv($seconds, 60);
+    $rest    = $seconds % 60;
+
+    return $minutes . ' min' . ($rest > 0 ? ' ' . $rest . ' s' : '');
 }
 
 /**

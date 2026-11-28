@@ -77,6 +77,68 @@ if (is_post()) {
         redirect($back);
     }
 
+    if ($action === 'reprint_photo') {
+        if ($order['status'] === 'cancelled') {
+            flash('error', 'This order was cancelled, so its photos cannot be queued again.');
+            redirect($back);
+        }
+
+        $photoId = (int) input('photo_id', '0');
+        $photo   = db_one(
+            'SELECT id, status, file_name FROM order_photos WHERE id = ? AND order_id = ?',
+            [$photoId, $orderId]
+        );
+
+        if ($photo === null) {
+            flash('error', 'That photo is not part of this order any more.');
+            redirect($back);
+        }
+
+        if ($photo['status'] === 'printing') {
+            flash('error', 'That photo is still on the printer. Wait for the sheet, or press Release, then reprint it.');
+            redirect($back);
+        }
+
+        if ($photo['status'] === 'pending') {
+            flash('info', 'That photo is already waiting in the queue.');
+            redirect($back);
+        }
+
+        db_update(
+            'order_photos',
+            [
+                'status'        => 'pending',
+                'epson_job_id'  => null,
+                'printed_at'    => null,
+                'error_message' => null,
+            ] + (print_started_column_ready() ? ['print_started_at' => null] : []),
+            'id = ?',
+            [$photoId]
+        );
+
+        // accepted_at is deliberately left alone: the photo goes back into this
+        // order, which keeps the place it already has in the queue instead of
+        // moving to the back of it.
+        $orderStatus = sync_order_status($orderId, (string) $admin['name']);
+        db_update('orders', ['updated_at' => now()], 'id = ?', [$orderId]);
+
+        log_order_event(
+            $orderId,
+            $orderStatus,
+            '"' . $photo['file_name'] . '" was marked printed badly and queued again by ' . $admin['name'] . '.',
+            (string) $admin['name']
+        );
+
+        flash('success', 'Queued again: ' . $photo['file_name']
+            . '. It keeps the order\'s place, so the queue prints it as it works through this order.');
+
+        if (!in_array($orderStatus, ['accepted', 'printing', 'completed'], true)) {
+            flash('info', 'This order is not in the print queue at the moment, so accept it again before the photo can print.');
+        }
+
+        redirect($back);
+    }
+
     if (in_array($action, ['print', 'print_photo', 'reprint'], true)) {
         if (!$epson->isConnected()) {
             flash('error', 'Connect the printer in Printer Settings before sending jobs.');
@@ -680,6 +742,14 @@ app_start('admin', 'orders', 'Order ' . $order['reference'], $count . ' photo' .
                                 <?php if ($printingFor !== null): ?>
                                     <span class="muted nowrap" style="font-size:.75rem">· <?= $printingFor ?> min</span>
                                 <?php endif; ?>
+                                <?php $sheetSeconds = $photo['status'] === 'completed' ? photo_sheet_seconds($photo) : null; ?>
+                                <?php if ($sheetSeconds !== null): ?>
+                                    <?php $sheetShort = photo_sheet_is_short($sheetSeconds); ?>
+                                    <span class="sheet-time<?= $sheetShort ? ' is-short' : '' ?>"
+                                          title="Time from the print command to Epson reporting the sheet finished">
+                                        · <?= e(sheet_seconds_label($sheetSeconds)) ?> on printer<?= $sheetShort ? ' · check the sheet' : '' ?>
+                                    </span>
+                                <?php endif; ?>
                             </td>
                             <td class="mono muted nowrap"><?= e($photo['epson_job_id'] ?: '—') ?></td>
                             <td class="cell-actions">
@@ -698,6 +768,14 @@ app_start('admin', 'orders', 'Order ' . $order['reference'], $count . ' photo' .
                                             <input type="hidden" name="action" value="release_photo">
                                             <input type="hidden" name="photo_id" value="<?= (int) $photo['id'] ?>">
                                             <button class="btn btn-ghost btn-sm" type="submit"><?= icon('refresh') ?> Release</button>
+                                        </form>
+                                    <?php endif; ?>
+                                    <?php if ($photo['status'] === 'completed' && $order['status'] !== 'cancelled'): ?>
+                                        <form method="post" action="<?= e($back) ?>" data-confirm="Mark this photo as printed badly and put it back in the queue? The order keeps its place and nothing is sent until the printer is free.">
+                                            <?= csrf_field() ?>
+                                            <input type="hidden" name="action" value="reprint_photo">
+                                            <input type="hidden" name="photo_id" value="<?= (int) $photo['id'] ?>">
+                                            <button class="btn btn-ghost btn-sm" type="submit"><?= icon('refresh') ?> Printed badly — reprint</button>
                                         </form>
                                     <?php endif; ?>
                                     <a class="btn btn-ghost btn-sm" href="<?= e(url('admin/print-preview.php?photo=' . (int) $photo['id'])) ?>" target="_blank" rel="noopener"><?= icon('image') ?> Preview</a>
