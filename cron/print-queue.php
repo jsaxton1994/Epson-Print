@@ -231,6 +231,7 @@ try {
                 }
 
                 $checkedAt = microtime(true);
+                $lastCheck = print_last_check_at();
 
                 try {
                     $jobPayload = $epson->jobStatus((string) $printing['epson_job_id']);
@@ -253,6 +254,7 @@ try {
 
                 $transportFailures = 0;
                 $transportNote     = null;
+                print_note_status_check();
 
                 $photoStatus  = $result['status'];
                 $isDetailsRow = ($printing['kind'] ?? 'photo') === 'details';
@@ -272,7 +274,9 @@ try {
                 if ($photoStatus !== 'printing') {
                     db_update('order_photos', [
                         'status'        => $photoStatus,
-                        'printed_at'    => $photoStatus === 'completed' ? now() : null,
+                        'printed_at'    => $photoStatus === 'completed'
+                            ? print_finished_at($lastCheck, $printing['print_started_at'] ?? null)
+                            : null,
                         'error_message' => $photoStatus === 'failed' ? $result['detail'] : null,
                     ], 'id = ?', [$printing['id']]);
 
@@ -485,6 +489,7 @@ try {
 
         $jobs = db_all(
             'SELECT p.id, p.order_id, p.status, p.epson_job_id'
+            . (print_started_column_ready() ? ', p.print_started_at' : '')
             . (order_photo_kind_column_ready() ? ', p.kind' : '') . '
              FROM order_photos p
              JOIN orders o ON o.id = p.order_id
@@ -505,12 +510,15 @@ try {
                 break;
             }
 
+            $lastCheck = print_last_check_at();
+
             try {
                 $result = $epson->interpretJobStatus(
                     $epson->jobStatus((string) $photo['epson_job_id'])
                 );
                 $checked++;
                 $transportNote = null;
+                print_note_status_check();
                 $touchedOrders[(int) $photo['order_id']] = true;
 
                 if ($result['status'] !== $photo['status']) {
@@ -528,7 +536,9 @@ try {
 
                     db_update('order_photos', [
                         'status'        => $nextStatus,
-                        'printed_at'    => $nextStatus === 'completed' ? now() : null,
+                        'printed_at'    => $nextStatus === 'completed'
+                            ? print_finished_at($lastCheck, $photo['print_started_at'] ?? null)
+                            : null,
                         'error_message' => $nextStatus === 'failed' ? $result['detail'] : null,
                     ], 'id = ?', [$photo['id']]);
                 }

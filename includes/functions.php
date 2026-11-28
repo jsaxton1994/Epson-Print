@@ -318,10 +318,12 @@ function send_queue_alert(string $subject, string $body): bool
  * ---------------------------------------------------------------------- */
 
 /**
- * Seconds one sheet takes, measured from the last week of completed photos.
+ * Seconds one sheet takes: the median of the last 50 completed sheets.
  *
- * Cached for ten minutes so a page load does not run the aggregate query, and
- * clamped so one odd job cannot turn an estimate absurd.
+ * A median rather than an average, because a sheet the queue only noticed on a
+ * later run carries that run's idle time and would otherwise stretch every
+ * estimate after it. Cached for ten minutes so a page load does not run the
+ * query, and clamped so one odd job cannot turn an estimate absurd.
  */
 function sheet_seconds_estimate(): int
 {
@@ -336,15 +338,30 @@ function sheet_seconds_estimate(): int
         return $cached >= 60 && $cached <= 600 ? $cached : PRINT_ESTIMATE_SECONDS;
     }
 
-    $average = db_val(
-        'SELECT AVG(TIMESTAMPDIFF(SECOND, print_started_at, printed_at))
+    $rows = db_all(
+        'SELECT TIMESTAMPDIFF(SECOND, print_started_at, printed_at) AS seconds
          FROM order_photos
          WHERE printed_at IS NOT NULL AND print_started_at IS NOT NULL
            AND printed_at >= print_started_at
-           AND printed_at > ?',
+           AND printed_at > ?' . order_photo_only() . '
+         ORDER BY printed_at DESC
+         LIMIT 50',
         [date('Y-m-d H:i:s', time() - 7 * 86400)]
     );
-    $average = $average !== null ? (int) round((float) $average) : 0;
+
+    $values = [];
+
+    foreach ($rows as $row) {
+        $seconds = (int) ($row['seconds'] ?? 0);
+
+        if ($seconds >= 20) {
+            $values[] = $seconds;
+        }
+    }
+
+    sort($values);
+
+    $average = $values !== [] ? $values[intdiv(count($values), 2)] : 0;
 
     if ($average >= 60 && $average <= 600) {
         set_setting('print_sheet_seconds', (string) $average);
@@ -2110,6 +2127,43 @@ function photo_printing_minutes(?string $startedAt): ?int
     $timestamp = strtotime($startedAt);
 
     return $timestamp === false ? null : max(0, (int) floor((time() - $timestamp) / 60));
+}
+
+/**
+ * When the queue last asked Epson about a sheet that was still printing.
+ *
+ * Epson only reports a job as complete on the next status call, so this is the
+ * latest moment the sheet is known to have still been on the printer. It keeps
+ * the queue's own idle time out of a sheet's measured print time.
+ */
+function print_last_check_at(): string
+{
+    return (string) setting('print_last_checked_at', '');
+}
+
+/** Remember that a status check has just run. */
+function print_note_status_check(): void
+{
+    set_setting('print_last_checked_at', now());
+}
+
+/**
+ * The closest record of when a sheet actually finished.
+ *
+ * Between the last status check that saw it printing and the check that found
+ * it complete, the earlier one is the honest answer: a job noticed by a later
+ * run must not be charged that run's idle time.
+ */
+function print_finished_at(?string $lastChecked, ?string $startedAt): string
+{
+    $now     = time();
+    $checked = $lastChecked !== null && $lastChecked !== '' ? strtotime($lastChecked) : false;
+    $started = $startedAt !== null && $startedAt !== '' ? strtotime($startedAt) : false;
+    if ($checked === false || $started === false || $checked <= $started || $checked > $now) {
+        return now();
+    }
+
+    return date('Y-m-d H:i:s', $checked);
 }
 
 /**

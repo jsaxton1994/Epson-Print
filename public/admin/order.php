@@ -127,11 +127,19 @@ if (is_post()) {
             [$photoId]
         );
 
-        // accepted_at is deliberately left alone: the photo goes back into this
-        // order, which keeps the place it already has in the queue instead of
-        // moving to the back of it.
+        // An order still in the queue keeps its place: the photo prints with the
+        // rest of it. A finished order rejoins at the back, because one reprint
+        // must never jump ahead of the orders already waiting.
+        $wasQueued = in_array($order['status'], ['accepted', 'printing'], true);
+
         $orderStatus = sync_order_status($orderId, (string) $admin['name']);
-        db_update('orders', ['updated_at' => now()], 'id = ?', [$orderId]);
+        $orderUpdate = ['updated_at' => now()];
+
+        if (!$wasQueued && accepted_at_column_ready()) {
+            $orderUpdate['accepted_at'] = now();
+        }
+
+        db_update('orders', $orderUpdate, 'id = ?', [$orderId]);
 
         log_order_event(
             $orderId,
@@ -141,8 +149,10 @@ if (is_post()) {
             (string) $admin['name']
         );
 
-        flash('success', 'Queued again: ' . $photo['file_name'] . ' at ' . $qualityLabel
-            . ' quality. It keeps the order\'s place, so the queue prints it as it works through this order.');
+        flash('success', 'Queued again: ' . $photo['file_name'] . ' at ' . $qualityLabel . ' quality. '
+            . ($wasQueued
+                ? 'It prints with this order, which keeps its place in the queue.'
+                : 'This order had already finished, so the photo joins the back of the queue rather than jumping ahead of the orders waiting.'));
 
         if (!photo_quality_column_ready()) {
             flash('info', 'This database could not store a per-photo quality, so the photo will print at the order\'s quality.');
@@ -300,15 +310,19 @@ if (is_post()) {
             }
 
             $handled++;
+            $lastCheck = print_last_check_at();
 
             try {
                 $result = $epson->interpretJobStatus($epson->jobStatus((string) $photo['epson_job_id']));
                 $checked++;
+                print_note_status_check();
 
                 if ($result['status'] !== $photo['status']) {
                     db_update('order_photos', [
                         'status'        => $result['status'],
-                        'printed_at'    => $result['status'] === 'completed' ? now() : null,
+                        'printed_at'    => $result['status'] === 'completed'
+                            ? print_finished_at($lastCheck, $photo['print_started_at'] ?? null)
+                            : null,
                         'error_message' => $result['status'] === 'failed' ? $result['detail'] : null,
                     ], 'id = ?', [$photo['id']]);
                 }
