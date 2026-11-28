@@ -412,8 +412,16 @@
 @media (min-width: 761px) {
     .order-photos-table { table-layout: fixed; width: 100%; min-width: 0; }
     .order-photos-table th:nth-child(1) { width: 40px; }
-    .order-photos-table th:nth-child(3) { width: 156px; }
+    .order-photos-table th:nth-child(3) { width: 143px; }
     .order-photos-table th:nth-child(4) { width: 226px; }
+
+    /* Tighter sides and a smaller thumbnail than the rest of the dashboard:
+       the status facts and the file name each get one comfortable line in a
+       panel this narrow. */
+    .order-photos-table th:nth-child(n+2),
+    .order-photos-table td:nth-child(n+2) { padding-left: 14px; padding-right: 14px; }
+    .order-photos-table .doc-cell { gap: 8px; }
+    .order-photos-table .thumb { width: 34px; height: 34px; }
 
     .order-photos-table .doc-name {
         display: -webkit-box;
