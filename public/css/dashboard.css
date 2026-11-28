@@ -383,7 +383,7 @@
    table, and on a phone each photo becomes its own card. */
 .order-photos-table .cell-actions { white-space: normal; }
 .order-photos-table .table-actions { flex-wrap: wrap; justify-content: flex-end; }
-.order-photos-table .doc-name { overflow-wrap: anywhere; }
+.order-photos-table .doc-name { white-space: normal; overflow-wrap: anywhere; }
 
 @media (max-width: 760px) {
     .order-photos-table,
@@ -399,10 +399,9 @@
         background: #fff;
     }
     .order-photos-table tbody td { display: block; padding: 0; border: 0; }
-    .order-photos-table .col-size,
     .order-photos-table .col-job { display: none; }
     .order-photos-table .cell-check { position: absolute; top: 10px; right: 10px; width: auto; }
-    .order-photos-table td:nth-child(4) { margin-top: 8px; }
+    .order-photos-table td:nth-child(3) { margin-top: 8px; }
     .order-photos-table .cell-actions { margin-top: 10px; }
     .order-photos-table .table-actions { flex-direction: column; align-items: stretch; gap: 6px; justify-content: flex-start; }
     .order-photos-table .table-actions form { display: flex; width: 100%; gap: 6px; }

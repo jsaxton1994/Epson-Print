@@ -734,7 +734,6 @@ app_start('admin', 'orders', 'Order ' . $order['reference'], $count . ' photo' .
                             <input type="checkbox" data-check-all="order-photos" aria-label="Select every photo in this order">
                         </th>
                         <th>Photo</th>
-                        <th class="nowrap col-size">Size</th>
                         <th>Status</th>
                         <th class="nowrap col-job">Epson job</th>
                         <th></th>
@@ -764,7 +763,6 @@ app_start('admin', 'orders', 'Order ' . $order['reference'], $count . ' photo' .
                                     <p class="photo-error"><?= e($photo['error_message']) ?></p>
                                 <?php endif; ?>
                             </td>
-                            <td class="nowrap muted col-size"><?= (int) $photo['image_width'] > 0 ? (int) $photo['image_width'] . ' × ' . (int) $photo['image_height'] : '—' ?></td>
                             <td>
                                 <?= status_badge($photo['status']) ?>
                                 <?php $printingFor = $photo['status'] === 'printing'
@@ -788,7 +786,10 @@ app_start('admin', 'orders', 'Order ' . $order['reference'], $count . ' photo' .
                                     </span>
                                 <?php endif; ?>
                             </td>
-                            <td class="mono muted nowrap col-job"><?= e($photo['epson_job_id'] ?: '—') ?></td>
+                            <?php $jobId = (string) ($photo['epson_job_id'] ?? ''); ?>
+                            <td class="mono muted nowrap col-job" title="<?= e($jobId) ?>">
+                                <?= e($jobId !== '' ? mb_substr($jobId, 0, 8) . '…' : '—') ?>
+                            </td>
                             <td class="cell-actions">
                                 <div class="table-actions">
                                     <?php if ($epson->isConnected() && $order['status'] !== 'cancelled'): ?>
@@ -825,7 +826,7 @@ app_start('admin', 'orders', 'Order ' . $order['reference'], $count . ' photo' .
                                                     <option value="<?= e($value) ?>"<?= $reprintQuality === $value ? ' selected' : '' ?>><?= e(explode(' — ', $label)[0]) ?></option>
                                                 <?php endforeach; ?>
                                             </select>
-                                            <button class="btn btn-ghost btn-sm" type="submit"><?= icon('refresh') ?> Printed badly — reprint</button>
+                                            <button class="btn btn-ghost btn-sm" type="submit" title="Printed badly — reprint at the quality chosen here"><?= icon('refresh') ?> Reprint</button>
                                         </form>
                                     <?php endif; ?>
                                     <a class="btn btn-ghost btn-sm" href="<?= e(url('admin/print-preview.php?photo=' . (int) $photo['id'])) ?>" target="_blank" rel="noopener"><?= icon('image') ?> Preview</a>
