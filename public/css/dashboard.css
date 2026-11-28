@@ -465,7 +465,11 @@
         grid-column: 1;
         grid-row: 1;
         width: 100%;
-        height: 100%;
+        height: auto;
+        padding: 3px 6px;
+        font-size: .75rem;
+        line-height: 1.2;
+        align-self: stretch;
     }
     .order-photos-table .reprint-form .btn {
         padding: 4px 7px;
