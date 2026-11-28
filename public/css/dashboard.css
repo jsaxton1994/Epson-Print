@@ -389,8 +389,8 @@
    --------------------------------------------------------------------------
    Shared pieces first: a row's actions are Print, Preview and Download on one
    compact line, with the reprint controls (quality picker plus its two
-   buttons) on the line underneath. Phones turn each photo into a card, which
-   is the second block below. */
+   buttons) on two short lines underneath. Phones turn each photo into a card,
+   which is the second block below. */
 
 .table-actions { display: inline-flex; gap: 6px; justify-content: flex-end; align-items: center; }
 .table-actions form { display: inline-flex; }
@@ -448,19 +448,38 @@
        them the three tools share one line and the reprint label fits in two. */
     .order-photos-table .table-actions .btn .icon { display: none; }
 
-    /* Reprint line: picker and "Printed badly — reprint" side by side, with
-       Send now beneath them, on its own full-width line below the tools. */
+    /* Reprint controls: two short lines below the tools. The picker and Send
+       now share the first line (Send now is the one that pushes a sheet, so it
+       sits next to the quality), and "Printed badly — reprint" gets the whole
+       second line to itself so its label stays on one line instead of wrapping
+       into two and making every row taller. */
     .order-photos-table .reprint-form {
         order: 1;
         flex: 0 0 100%;
         display: grid;
-        grid-template-columns: 80px minmax(0, 1fr);
+        grid-template-columns: 84px minmax(0, 1fr);
         gap: 4px;
         width: 100%;
     }
-    .order-photos-table .reprint-form .select { width: 100%; }
-    .order-photos-table .reprint-form .btn { white-space: normal; }
-    .order-photos-table .reprint-form .btn[name="send_now"] { grid-column: 1 / -1; }
+    .order-photos-table .reprint-form .select {
+        grid-column: 1;
+        grid-row: 1;
+        width: 100%;
+        height: 100%;
+    }
+    .order-photos-table .reprint-form .btn {
+        padding: 4px 7px;
+        line-height: 1.2;
+        white-space: nowrap;
+        justify-content: center;
+    }
+    .order-photos-table .reprint-form .btn[name="send_now"] { grid-column: 2; grid-row: 1; }
+    .order-photos-table .reprint-form .btn:not([name="send_now"]) { grid-column: 1 / -1; grid-row: 2; }
+
+    /* Less air above and below each photo: the row's controls decide its
+       height, so the cells' own padding is the cheapest space to take back. */
+    .order-photos-table th,
+    .order-photos-table td { padding-top: 10px; padding-bottom: 10px; }
 }
 
 @media (max-width: 760px) {
