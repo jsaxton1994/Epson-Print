@@ -375,6 +375,10 @@
 .sheet-time { display: inline-block; margin-top: 2px; font-size: .75rem; color: var(--muted); white-space: nowrap; }
 .sheet-time.is-short { color: #9a6400; font-weight: 600; }
 
+/* Quality choice on the per-photo reprint action. */
+.reprint-form { display: inline-flex; gap: 6px; align-items: center; }
+.reprint-form .select { height: auto; padding: 5px 8px; font-size: .78rem; }
+
 .table-actions { display: inline-flex; gap: 6px; justify-content: flex-end; align-items: center; }
 .table-actions form { display: inline-flex; }
 

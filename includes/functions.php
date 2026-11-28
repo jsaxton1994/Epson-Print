@@ -1520,6 +1520,7 @@ function order_photo_columns(): string
     return 'id, order_id, file_name, mime_type, file_size, image_width, image_height,
             position, status, epson_job_id, error_message, printed_at, created_at'
         . (print_started_column_ready() ? ', print_started_at' : '')
+        . (photo_quality_column_ready() ? ', print_quality' : '')
         . (order_photo_kind_column_ready() ? ', kind' : '');
 }
 
@@ -2044,6 +2045,32 @@ function order_details_sheet_discard_pending(int $orderId = 0): void
     } catch (Throwable $e) {
         error_log('[PrintFree] Could not drop queued details sheets: ' . $e->getMessage());
     }
+}
+
+/**
+ * Whether a single photo can carry its own print quality.
+ *
+ * Set only when one photo is reprinted at a different quality from the rest of
+ * its order; while it is null the order's quality is used, so nothing changes
+ * for ordinary photos. A refused ALTER just turns the choice off.
+ */
+function photo_quality_column_ready(): bool
+{
+    static $ready = null;
+
+    if ($ready !== null) {
+        return $ready;
+    }
+
+    // Appended last on purpose: adding a column at the end is instant on MySQL 8,
+    // while adding one in the middle can rebuild a table full of photo blobs.
+    return $ready = schema_text_column_ready(
+        'order_photos',
+        'print_quality',
+        'created_at',
+        'schema_order_photos_print_quality',
+        'VARCHAR(10) DEFAULT NULL'
+    );
 }
 
 /**

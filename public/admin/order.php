@@ -104,6 +104,16 @@ if (is_post()) {
             redirect($back);
         }
 
+        // The reprint can use Standard or High, whatever the order was set to.
+        $qualityOptions = quality_options();
+        $requested      = (string) input('reprint_quality', '');
+        $quality        = array_key_exists($requested, $qualityOptions)
+            ? $requested
+            : (in_array((string) $order['print_quality'], ['normal', 'high'], true)
+                ? (string) $order['print_quality']
+                : 'high');
+        $qualityLabel   = explode(' — ', $qualityOptions[$quality])[0];
+
         db_update(
             'order_photos',
             [
@@ -111,7 +121,8 @@ if (is_post()) {
                 'epson_job_id'  => null,
                 'printed_at'    => null,
                 'error_message' => null,
-            ] + (print_started_column_ready() ? ['print_started_at' => null] : []),
+            ] + (print_started_column_ready() ? ['print_started_at' => null] : [])
+                + (photo_quality_column_ready() ? ['print_quality' => $quality] : []),
             'id = ?',
             [$photoId]
         );
@@ -125,12 +136,17 @@ if (is_post()) {
         log_order_event(
             $orderId,
             $orderStatus,
-            '"' . $photo['file_name'] . '" was marked printed badly and queued again by ' . $admin['name'] . '.',
+            '"' . $photo['file_name'] . '" was marked printed badly and queued again at ' . $qualityLabel
+                . ' quality by ' . $admin['name'] . '.',
             (string) $admin['name']
         );
 
-        flash('success', 'Queued again: ' . $photo['file_name']
-            . '. It keeps the order\'s place, so the queue prints it as it works through this order.');
+        flash('success', 'Queued again: ' . $photo['file_name'] . ' at ' . $qualityLabel
+            . ' quality. It keeps the order\'s place, so the queue prints it as it works through this order.');
+
+        if (!photo_quality_column_ready()) {
+            flash('info', 'This database could not store a per-photo quality, so the photo will print at the order\'s quality.');
+        }
 
         if (!in_array($orderStatus, ['accepted', 'printing', 'completed'], true)) {
             flash('info', 'This order is not in the print queue at the moment, so accept it again before the photo can print.');
@@ -165,7 +181,8 @@ if (is_post()) {
             db_query(
                 "UPDATE order_photos
                  SET status = 'pending', epson_job_id = NULL, printed_at = NULL, error_message = NULL"
-                    . (print_started_column_ready() ? ', print_started_at = NULL' : '') . "
+                    . (print_started_column_ready() ? ', print_started_at = NULL' : '')
+                    . (photo_quality_column_ready() ? ', print_quality = NULL' : '') . "
                  WHERE order_id = ?",
                 [$orderId]
             );
@@ -742,6 +759,12 @@ app_start('admin', 'orders', 'Order ' . $order['reference'], $count . ' photo' .
                                 <?php if ($printingFor !== null): ?>
                                     <span class="muted nowrap" style="font-size:.75rem">· <?= $printingFor ?> min</span>
                                 <?php endif; ?>
+                                <?php $photoQualityKey = (string) ($photo['print_quality'] ?? ''); ?>
+                                <?php if (in_array($photoQualityKey, ['normal', 'high'], true)): ?>
+                                    <span class="muted nowrap" style="font-size:.75rem">
+                                        · <?= e(explode(' — ', quality_options()[$photoQualityKey])[0]) ?> quality
+                                    </span>
+                                <?php endif; ?>
                                 <?php $sheetSeconds = $photo['status'] === 'completed' ? photo_sheet_seconds($photo) : null; ?>
                                 <?php if ($sheetSeconds !== null): ?>
                                     <?php $sheetShort = photo_sheet_is_short($sheetSeconds); ?>
@@ -771,10 +794,24 @@ app_start('admin', 'orders', 'Order ' . $order['reference'], $count . ' photo' .
                                         </form>
                                     <?php endif; ?>
                                     <?php if ($photo['status'] === 'completed' && $order['status'] !== 'cancelled'): ?>
-                                        <form method="post" action="<?= e($back) ?>" data-confirm="Mark this photo as printed badly and put it back in the queue? The order keeps its place and nothing is sent until the printer is free.">
+                                        <?php
+                                        $orderQuality = in_array((string) $order['print_quality'], ['normal', 'high'], true)
+                                            ? (string) $order['print_quality']
+                                            : 'high';
+                                        $reprintQuality = in_array((string) ($photo['print_quality'] ?? ''), ['normal', 'high'], true)
+                                            ? (string) $photo['print_quality']
+                                            : $orderQuality;
+                                        ?>
+                                        <form method="post" action="<?= e($back) ?>" class="reprint-form" data-confirm="Mark this photo as printed badly and queue it again at the quality chosen here? The order keeps its place and nothing is sent until the printer is free.">
                                             <?= csrf_field() ?>
                                             <input type="hidden" name="action" value="reprint_photo">
                                             <input type="hidden" name="photo_id" value="<?= (int) $photo['id'] ?>">
+                                            <label class="sr-only" for="reprint_quality_<?= (int) $photo['id'] ?>">Quality for this reprint</label>
+                                            <select class="select" id="reprint_quality_<?= (int) $photo['id'] ?>" name="reprint_quality">
+                                                <?php foreach (quality_options() as $value => $label): ?>
+                                                    <option value="<?= e($value) ?>"<?= $reprintQuality === $value ? ' selected' : '' ?>><?= e(explode(' — ', $label)[0]) ?></option>
+                                                <?php endforeach; ?>
+                                            </select>
                                             <button class="btn btn-ghost btn-sm" type="submit"><?= icon('refresh') ?> Printed badly — reprint</button>
                                         </form>
                                     <?php endif; ?>

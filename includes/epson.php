@@ -188,7 +188,7 @@ final class EpsonClient
         $jobName = mb_substr($jobName !== '' ? $jobName : 'PrintFree-photo', 0, 64);
 
         $this->lastStage = 'settings';
-        $settings        = $this->photoSettings($order);
+        $settings        = $this->photoSettings($order, $photo);
 
         $this->lastStage = 'create';
         $job = $this->api('POST', '/printing/jobs', [
@@ -323,7 +323,7 @@ final class EpsonClient
      * Epson's v2 appendix has no literal 4x6 code, so 4x6 asks for ps_4x6
      * first and falls back to the identical 102 × 153 mm sheet (ps_kg).
      */
-    private function photoSettings(array $order): array
+    private function photoSettings(array $order, ?array $photo = null): array
     {
         $requested  = (string) $order['paper_size'];
         $candidates = match ($requested) {
@@ -336,6 +336,13 @@ final class EpsonClient
         $paperType  = 'pt_photopaper';
         $borderless = !empty($order['borderless']);
         $quality    = in_array($order['print_quality'], ['draft', 'normal', 'high'], true) ? (string) $order['print_quality'] : 'high';
+
+        // A reprint can ask for a different quality for this one photo.
+        $override = strtolower(trim((string) ($photo['print_quality'] ?? '')));
+
+        if (in_array($override, ['draft', 'normal', 'high'], true)) {
+            $quality = $override;
+        }
 
         try {
             $capability = $this->capability('photo');
