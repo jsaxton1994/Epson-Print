@@ -2114,10 +2114,17 @@ function photo_sheet_seconds(array $photo): ?int
 
 /**
  * A sheet that finished far sooner than a normal one — usually a partial print.
+ *
+ * A full 4 × 6 sheet on this printer has never measured under about 150 s, so
+ * the bar is half the usual sheet time, kept between 45 s and 2 min: low enough
+ * that a slow A4 sheet is not flagged, high enough that a page which only
+ * partly printed (which comes off in seconds) always is.
  */
 function photo_sheet_is_short(int $seconds): bool
 {
-    return $seconds < max(30, (int) round(sheet_seconds_estimate() * 0.6));
+    $limit = max(45, min(120, (int) round(sheet_seconds_estimate() * 0.5)));
+
+    return $seconds < $limit;
 }
 
 /** "1 min 48 s" — a sheet time, where the seconds matter. */
