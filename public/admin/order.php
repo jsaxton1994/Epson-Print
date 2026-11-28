@@ -735,7 +735,6 @@ app_start('admin', 'orders', 'Order ' . $order['reference'], $count . ' photo' .
                         </th>
                         <th>Photo</th>
                         <th>Status</th>
-                        <th class="nowrap col-job">Epson job</th>
                         <th></th>
                     </tr>
                     </thead>
@@ -753,9 +752,12 @@ app_start('admin', 'orders', 'Order ' . $order['reference'], $count . ' photo' .
                                          alt="" loading="lazy" width="42" height="42">
                                     <span class="doc-text">
                                         <span class="doc-name"><?= ($index + 1) . '. ' . e($photo['file_name']) ?></span>
-                                        <span class="doc-meta">
+                                        <span class="doc-meta" title="Epson job <?= e((string) ($photo['epson_job_id'] ?? '')) ?>">
                                             <?= (int) $photo['image_width'] ?> × <?= (int) $photo['image_height'] ?> px ·
                                             <?= e(human_size((int) $photo['file_size'])) ?>
+                                            <?php if (!empty($photo['epson_job_id'])): ?>
+                                                · job <?= e(mb_substr((string) $photo['epson_job_id'], 0, 8)) ?>…
+                                            <?php endif; ?>
                                         </span>
                                     </span>
                                 </div>
@@ -785,10 +787,6 @@ app_start('admin', 'orders', 'Order ' . $order['reference'], $count . ' photo' .
                                         · <?= e(sheet_seconds_label($sheetSeconds)) ?> on printer<?= $sheetShort ? ' · check the sheet' : '' ?>
                                     </span>
                                 <?php endif; ?>
-                            </td>
-                            <?php $jobId = (string) ($photo['epson_job_id'] ?? ''); ?>
-                            <td class="mono muted nowrap col-job" title="<?= e($jobId) ?>">
-                                <?= e($jobId !== '' ? mb_substr($jobId, 0, 8) . '…' : '—') ?>
                             </td>
                             <td class="cell-actions">
                                 <div class="table-actions">
