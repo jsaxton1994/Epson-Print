@@ -412,7 +412,7 @@
 @media (min-width: 761px) {
     .order-photos-table { table-layout: fixed; width: 100%; min-width: 0; }
     .order-photos-table th:nth-child(1) { width: 40px; }
-    .order-photos-table th:nth-child(3) { width: 143px; }
+    .order-photos-table th:nth-child(3) { width: 156px; }
     .order-photos-table th:nth-child(4) { width: 226px; }
 
     .order-photos-table .doc-name {
