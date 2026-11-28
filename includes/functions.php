@@ -2319,15 +2319,17 @@ function release_stuck_photos(string $actor = 'Cron'): array
  * stale by then.
  *
  * @param list<string> $allowedStatuses Photo statuses this caller may claim.
+ * @param bool $overridePause Send this one sheet even while maintenance mode is on.
  * @return array{ok:bool,skipped:bool,error:string}
  */
 function send_photo_to_printer(
     EpsonClient $epson,
     array $order,
     array $photo,
-    array $allowedStatuses = ['pending']
+    array $allowedStatuses = ['pending'],
+    bool $overridePause = false
 ): array {
-    if (printing_paused()) {
+    if (printing_paused() && !$overridePause) {
         return [
             'ok'      => false,
             'skipped' => true,

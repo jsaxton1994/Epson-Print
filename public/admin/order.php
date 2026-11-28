@@ -149,6 +149,57 @@ if (is_post()) {
             (string) $admin['name']
         );
 
+        // Send now: the operator asked for this one sheet even while the queue
+        // is paused for maintenance. Maintenance mode stays on for everything
+        // else, and the one-sheet-at-a-time rule still applies.
+        if (input('send_now') === '1') {
+            if (!$epson->isConnected()) {
+                flash('info', 'Queued again, but the printer is not linked, so nothing was sent. Link it in Printer Settings.');
+            } else {
+                $busyPhoto = db_one(
+                    "SELECT p.order_id, o.reference FROM order_photos p
+                     JOIN orders o ON o.id = p.order_id
+                     WHERE p.status = 'printing'
+                     ORDER BY p.id ASC
+                     LIMIT 1"
+                );
+
+                if ($busyPhoto !== null) {
+                    $busy = (int) $busyPhoto['order_id'] === $orderId
+                        ? 'a photo from this order'
+                        : 'order ' . $busyPhoto['reference'];
+                    flash('info', 'Queued again, but nothing was sent: ' . $busy . ' is still on the printer. Send it once that sheet has finished.');
+                } else {
+                    @set_time_limit((2 * EPSON_TIMEOUT) + 5);
+
+                    $fresh = db_one('SELECT * FROM order_photos WHERE id = ?', [$photoId]);
+                    $send  = send_photo_to_printer($epson, $order, $fresh ?: $photo, ['pending'], true);
+
+                    sync_order_status($orderId, (string) $admin['name']);
+
+                    if ($send['ok']) {
+                        log_order_event(
+                            $orderId,
+                            $orderStatus,
+                            '"' . $photo['file_name'] . '" was sent to the printer on request at ' . $qualityLabel
+                                . ' quality by ' . $admin['name'] . (printing_paused()
+                                    ? ', overriding maintenance mode for that sheet.'
+                                    : '.'),
+                            (string) $admin['name']
+                        );
+                        flash('success', 'Sent to the printer now: ' . $photo['file_name'] . ' at ' . $qualityLabel . ' quality.'
+                            . (printing_paused()
+                                ? ' Maintenance mode was overridden for this one sheet — it is still on for the rest of the queue.'
+                                : ''));
+                        redirect($back);
+                    }
+
+                    flash('error', 'Queued again, but it could not be sent: ' . $send['error']);
+                    redirect($back);
+                }
+            }
+        }
+
         flash('success', 'Queued again: ' . $photo['file_name'] . ' at ' . $qualityLabel . ' quality. '
             . ($wasQueued
                 ? 'It prints with this order, which keeps its place in the queue.'
@@ -815,7 +866,7 @@ app_start('admin', 'orders', 'Order ' . $order['reference'], $count . ' photo' .
                                             ? (string) $photo['print_quality']
                                             : $orderQuality;
                                         ?>
-                                        <form method="post" action="<?= e($back) ?>" class="reprint-form" data-confirm="Mark this photo as printed badly and queue it again at the quality chosen here? The order keeps its place and nothing is sent until the printer is free.">
+                                        <form method="post" action="<?= e($back) ?>" class="reprint-form" data-confirm="Mark this photo as printed badly? It goes back in the queue at the quality chosen here, and Send now also pushes it to the printer straight away, even while maintenance mode is on.">
                                             <?= csrf_field() ?>
                                             <input type="hidden" name="action" value="reprint_photo">
                                             <input type="hidden" name="photo_id" value="<?= (int) $photo['id'] ?>">
@@ -824,7 +875,8 @@ app_start('admin', 'orders', 'Order ' . $order['reference'], $count . ' photo' .
                                                     <option value="<?= e($value) ?>"<?= $reprintQuality === $value ? ' selected' : '' ?>><?= e(explode(' — ', $label)[0]) ?></option>
                                                 <?php endforeach; ?>
                                             </select>
-                                            <button class="btn btn-ghost btn-sm" type="submit" title="Printed badly — reprint at the quality chosen here"><?= icon('refresh') ?> Reprint</button>
+                                            <button class="btn btn-ghost btn-sm" type="submit" title="Queue this photo again at the quality chosen here"><?= icon('refresh') ?> Printed badly — reprint</button>
+                                            <button class="btn btn-soft btn-sm" type="submit" name="send_now" value="1" title="Queue this photo again and send it to the printer now, even while maintenance mode is on"><?= icon('printer') ?> Send now</button>
                                         </form>
                                     <?php endif; ?>
                                     <a class="btn btn-ghost btn-sm" href="<?= e(url('admin/print-preview.php?photo=' . (int) $photo['id'])) ?>" target="_blank" rel="noopener"><?= icon('image') ?> Preview</a>

@@ -411,6 +411,7 @@
     .order-photos-table .table-actions .btn { flex: 1 1 auto; justify-content: center; }
     .order-photos-table .reprint-form { display: flex; width: 100%; gap: 6px; }
     .order-photos-table .reprint-form .select { flex: 0 0 100px; }
+    .order-photos-table .reprint-form .btn { flex: 1 1 auto; justify-content: center; }
 }
 
 .table-actions { display: inline-flex; gap: 6px; justify-content: flex-end; align-items: center; }
