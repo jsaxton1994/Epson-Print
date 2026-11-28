@@ -403,8 +403,8 @@
 @media (min-width: 761px) {
     .order-photos-table { table-layout: fixed; width: 100%; min-width: 0; }
     .order-photos-table th:nth-child(1) { width: 40px; }
-    .order-photos-table th:nth-child(3) { width: 116px; }
-    .order-photos-table th:nth-child(4) { width: 248px; }
+    .order-photos-table th:nth-child(3) { width: 131px; }
+    .order-photos-table th:nth-child(4) { width: 226px; }
 
     .order-photos-table .doc-name {
         display: -webkit-box;
@@ -422,13 +422,16 @@
     }
     .order-photos-table .table-actions .btn {
         flex: 0 0 auto;
-        padding: 5px 8px;
-        font-size: .76rem;
-        gap: 5px;
+        padding: 5px 7px;
+        font-size: .75rem;
+        gap: 4px;
         line-height: 1.25;
         white-space: nowrap;
     }
-    .order-photos-table .table-actions .btn .icon { width: 14px; height: 14px; }
+    /* The three tools keep their words, not their icons, so they still fit on
+       one line; the reprint buttons keep theirs. */
+    .order-photos-table .table-actions > a.btn .icon,
+    .order-photos-table .table-actions > form:not(.reprint-form) .btn .icon { display: none; }
 
     /* Reprint line: picker and "Printed badly — reprint" side by side, with
        Send now beneath them, on its own full-width line below the tools. */
@@ -436,7 +439,7 @@
         order: 1;
         flex: 0 0 100%;
         display: grid;
-        grid-template-columns: 84px minmax(0, 1fr);
+        grid-template-columns: 80px minmax(0, 1fr);
         gap: 4px;
         width: 100%;
     }
