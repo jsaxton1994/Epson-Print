@@ -393,9 +393,10 @@
    then fit the panel instead of widening the table into a sideways scroll. */
 @media (min-width: 761px) {
     .order-photos-table { table-layout: fixed; width: 100%; min-width: 0; }
-    .order-photos-table th:nth-child(1) { width: 46px; }
-    .order-photos-table th:nth-child(3) { width: 148px; }
-    .order-photos-table th:nth-child(4) { width: 226px; }
+    .order-photos-table th:nth-child(1) { width: 40px; }
+    .order-photos-table th:nth-child(3) { width: 130px; }
+    .order-photos-table th:nth-child(4) { width: 208px; }
+    .order-photos-table .sheet-time { white-space: normal; }
     .order-photos-table .doc-name {
         display: -webkit-box;
         white-space: normal;
