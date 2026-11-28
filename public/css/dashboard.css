@@ -428,10 +428,9 @@
         line-height: 1.25;
         white-space: nowrap;
     }
-    /* The three tools keep their words, not their icons, so they still fit on
-       one line; the reprint buttons keep theirs. */
-    .order-photos-table .table-actions > a.btn .icon,
-    .order-photos-table .table-actions > form:not(.reprint-form) .btn .icon { display: none; }
+    /* Words only in this narrow column: the icons are decoration, and without
+       them the three tools share one line and the reprint label fits in two. */
+    .order-photos-table .table-actions .btn .icon { display: none; }
 
     /* Reprint line: picker and "Printed badly — reprint" side by side, with
        Send now beneath them, on its own full-width line below the tools. */
