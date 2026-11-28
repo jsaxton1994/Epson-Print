@@ -817,27 +817,49 @@ app_start('admin', 'orders', 'Order ' . $order['reference'], $count . ' photo' .
                                 <?php endif; ?>
                             </td>
                             <td>
-                                <?= status_badge($photo['status']) ?>
-                                <?php $printingFor = $photo['status'] === 'printing'
+                                <?php
+                                $printingFor = $photo['status'] === 'printing'
                                     ? photo_printing_minutes($printStarted[(int) $photo['id']] ?? null)
-                                    : null; ?>
-                                <?php if ($printingFor !== null): ?>
-                                    <span class="muted nowrap" style="font-size:.75rem">· <?= $printingFor ?> min</span>
-                                <?php endif; ?>
-                                <?php $photoQualityKey = (string) ($photo['print_quality'] ?? ''); ?>
-                                <?php if (in_array($photoQualityKey, ['normal', 'high'], true)): ?>
-                                    <span class="muted nowrap" style="font-size:.75rem">
-                                        · <?= e(explode(' — ', quality_options()[$photoQualityKey])[0]) ?> quality
-                                    </span>
-                                <?php endif; ?>
-                                <?php $sheetSeconds = $photo['status'] === 'completed' ? photo_sheet_seconds($photo) : null; ?>
-                                <?php if ($sheetSeconds !== null): ?>
-                                    <?php $sheetShort = photo_sheet_is_short($sheetSeconds); ?>
-                                    <span class="sheet-time<?= $sheetShort ? ' is-short' : '' ?>"
-                                          title="Time from the print command to Epson reporting the sheet finished">
-                                        · <?= e(sheet_seconds_label($sheetSeconds)) ?> on printer<?= $sheetShort ? ' · check the sheet' : '' ?>
-                                    </span>
-                                <?php endif; ?>
+                                    : null;
+                                $photoQualityKey = (string) ($photo['print_quality'] ?? '');
+                                $photoQuality    = in_array($photoQualityKey, ['normal', 'high'], true)
+                                    ? explode(' — ', quality_options()[$photoQualityKey])[0]
+                                    : null;
+                                $sheetSeconds = $photo['status'] === 'completed' ? photo_sheet_seconds($photo) : null;
+                                $sheetShort   = $sheetSeconds !== null && photo_sheet_is_short($sheetSeconds);
+
+                                // One muted line of facts beside the badge — the time on the
+                                // printer (or still running) and the quality used. "Check the
+                                // sheet" gets its own short line so it never wraps into two
+                                // and stretches the whole row.
+                                $statusFacts = [];
+                                $statusTitle = [];
+                                if ($printingFor !== null) {
+                                    $statusFacts[] = $printingFor . ' min';
+                                    $statusTitle[] = 'On the printer for ' . $printingFor . ' min';
+                                }
+                                if ($photoQuality !== null) {
+                                    $statusFacts[] = $photoQuality;
+                                    $statusTitle[] = $photoQuality . ' quality';
+                                }
+                                if ($sheetSeconds !== null) {
+                                    $statusFacts[] = sheet_seconds_label($sheetSeconds);
+                                    $statusTitle[] = 'Sheet took ' . sheet_seconds_label($sheetSeconds)
+                                        . ' from the print command to Epson reporting it finished';
+                                }
+                                ?>
+                                <div class="photo-status">
+                                    <?= status_badge($photo['status']) ?>
+                                    <?php if ($statusFacts !== []): ?>
+                                        <span class="photo-status-meta" title="<?= e(implode(' — ', $statusTitle)) ?>">
+                                            <?= e(implode(' · ', $statusFacts)) ?>
+                                        </span>
+                                    <?php endif; ?>
+                                    <?php if ($sheetShort): ?>
+                                        <span class="sheet-flag"
+                                              title="Finished far sooner than a normal sheet — usually a partial print, so check the photo on the printer">Check the sheet</span>
+                                    <?php endif; ?>
+                                </div>
                             </td>
                             <td class="cell-actions">
                                 <div class="table-actions">
