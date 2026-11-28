@@ -802,7 +802,7 @@ app_start('admin', 'orders', 'Order ' . $order['reference'], $count . ' photo' .
                                     <img class="thumb" src="<?= e(url('admin/photo.php?photo=' . (int) $photo['id'] . '&thumb=1')) ?>"
                                          alt="" loading="lazy" width="42" height="42">
                                     <span class="doc-text">
-                                        <span class="doc-name"><?= ($index + 1) . '. ' . e($photo['file_name']) ?></span>
+                                        <span class="doc-name" title="<?= e($photo['file_name']) ?>"><?= ($index + 1) . '. ' . e($photo['file_name']) ?></span>
                                         <span class="doc-meta" title="Epson job <?= e((string) ($photo['epson_job_id'] ?? '')) ?>">
                                             <?= (int) $photo['image_width'] ?> × <?= (int) $photo['image_height'] ?> px ·
                                             <?= e(human_size((int) $photo['file_size'])) ?>
