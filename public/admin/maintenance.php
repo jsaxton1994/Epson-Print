@@ -75,8 +75,13 @@ app_start('admin', 'maintenance', 'Printer maintenance', 'Pause the queue and lo
         <div>
             <strong>Printing is held: <?= e($supplyHold['label']) ?></strong>
             <p>
-                The printer reported <span class="mono"><?= e($supplyHold['reason']) ?></span>
-                <?= $supplyHold['since'] !== '' ? e(time_ago($supplyHold['since'])) : 'just now' ?>.
+                <?php if ($supplyHold['reason'] === 'printer_not_starting'): ?>
+                    Epson accepted a sheet but the printer never started it; the queue has been held for
+                    <?= $supplyHold['age'] !== null ? e(human_duration((int) $supplyHold['age'])) : 'a moment' ?>.
+                <?php else: ?>
+                    The printer reported <strong><?= e($supplyHold['label']) ?></strong>
+                    <?= $supplyHold['since'] !== '' ? e(time_ago($supplyHold['since'])) : 'just now' ?>.
+                <?php endif; ?>
                 No new photos are being sent, so the queue cannot fail against it, and a sheet the printer
                 could not print is back in the queue rather than marked failed.
                 <?= $supplyHold['reason'] === 'printer_not_starting'
