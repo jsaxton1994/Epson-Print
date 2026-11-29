@@ -408,11 +408,20 @@ try {
                 continue;
             }
 
-            // Nothing may be sent while a paper or ink stop is unresolved.
-            if ($supplyHold['active']) {
+            // Nothing may be sent while a paper or ink stop is unresolved —
+            // except the timed retry that finds out whether paper is back. If
+            // the tray is still empty the sheet fails again and the hold stays;
+            // if it prints, the status check above clears the hold by itself.
+            if ($supplyHold['active'] && !printer_supply_retry_due()) {
                 $messages[] = 'Holding the queue: ' . $supplyHold['label']
                     . ($supplyHold['since'] !== '' ? ' (since ' . format_date($supplyHold['since']) . ')' : '') . '.';
                 break;
+            }
+
+            if ($supplyHold['active']) {
+                printer_supply_retry_arm();
+                $messages[] = 'Trying the printer again (' . printer_supply_label((string) $supplyHold['reason'])
+                    . '); the hold clears by itself if the sheet prints.';
             }
 
             // The printer is free: start the photo uploaded for it, if any.

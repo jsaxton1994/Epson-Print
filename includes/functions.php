@@ -538,9 +538,10 @@ function printer_supply_note_stop(string $reason): ?string
         '',
         'Printing has been held so no more photos are sent until the printer is ready.',
         printer_stop_is_waitable($reason)
-            ? 'The sheet that could not print is back in the queue and prints once the printer is loaded.'
+            ? 'The sheet that could not print is back in the queue; the queue re-tries every '
+                . PRINT_SUPPLY_RETRY_MINUTES . ' minutes and carries on by itself once a sheet goes through.'
             : 'Check the sheet, then reprint it from the order page if it was damaged.',
-        'Clear the alert from the dashboard\'s Maintenance link (or press Resume) once the printer is loaded.',
+        'You can also clear the hold now from the dashboard\'s Maintenance link (or press Resume).',
     ]);
 
     if (!$block['active']) {
@@ -548,6 +549,7 @@ function printer_supply_note_stop(string $reason): ?string
         set_setting('printer_supply_block_label', $label);
         set_setting('printer_supply_block_at', now());
         set_setting('printer_supply_alerted_at', now());
+        printer_supply_retry_arm();
         send_queue_alert($label . ' — printing is held', $body);
 
         return 'alert';
@@ -572,6 +574,34 @@ function printer_supply_clear(): void
     set_setting('printer_supply_block_label', '');
     set_setting('printer_supply_block_at', '');
     set_setting('printer_supply_alerted_at', '');
+    set_setting('printer_supply_retry_at', '');
+}
+
+/**
+ * Whether the held queue is due to try one sheet again.
+ *
+ * Epson has no call that reports "paper loaded", so the queue finds out by
+ * printing: the sheet goes through if the tray was filled, or the job fails
+ * again with the same stop and re-arms the hold. A jam is never retried on a
+ * timer because it always needs the operator.
+ */
+function printer_supply_retry_due(): bool
+{
+    $hold = printer_supply_block();
+
+    if (!$hold['active'] || !printer_stop_is_waitable((string) $hold['reason'])) {
+        return false;
+    }
+
+    $at = strtotime((string) setting('printer_supply_retry_at', '')) ?: 0;
+
+    return $at === 0 || time() >= $at;
+}
+
+/** Push the next automatic retry out, so an empty tray is not hammered. */
+function printer_supply_retry_arm(): void
+{
+    set_setting('printer_supply_retry_at', date('Y-m-d H:i:s', time() + PRINT_SUPPLY_RETRY_MINUTES * 60));
 }
 
 /**

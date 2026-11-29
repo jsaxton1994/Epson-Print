@@ -77,7 +77,9 @@ app_start('admin', 'maintenance', 'Printer maintenance', 'Pause the queue and lo
                 <?= $supplyHold['since'] !== '' ? e(time_ago($supplyHold['since'])) : 'just now' ?>.
                 No new photos are being sent, so the queue cannot fail against it, and a sheet the printer
                 could not print is back in the queue rather than marked failed.
-                Load photo paper or replace the ink, then clear the hold.
+                Load photo paper or replace the ink. The queue tries one sheet every
+                <?= (int) PRINT_SUPPLY_RETRY_MINUTES ?> minutes and clears the hold by itself as soon as a sheet prints,
+                so clearing it now is only a shortcut.
             </p>
             <div class="banner-actions">
                 <form method="post" action="<?= e(url('admin/maintenance.php')) ?>">

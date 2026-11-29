@@ -191,7 +191,8 @@ app_start('admin', 'dashboard', 'Dashboard', 'Photo queue, printer health and se
                     Epson last reported the stop <?= !empty($printerReading['checked_at']) ? e(time_ago((string) $printerReading['checked_at'])) : 'just now' ?>.
                     The next worker pass holds the queue rather than feeding it another sheet.
                 <?php endif; ?>
-                Load photo paper on the <?= e(EPSON_PRINTER_MODEL) ?>, then clear the hold.
+                Load photo paper on the <?= e(EPSON_PRINTER_MODEL) ?>; the queue tries a sheet every
+                <?= (int) PRINT_SUPPLY_RETRY_MINUTES ?> minutes and clears the hold itself once one prints.
             </p>
             <div class="banner-actions">
                 <a class="btn btn-danger btn-sm" href="<?= e(url('admin/maintenance.php')) ?>"><?= icon('printer') ?> Load paper &amp; clear the hold</a>
@@ -206,7 +207,8 @@ app_start('admin', 'dashboard', 'Dashboard', 'Photo queue, printer health and se
             <p>
                 The printer has been stopped since
                 <?= $supplyHold['since'] !== '' ? e(time_ago($supplyHold['since'])) : 'just now' ?>.
-                No new photos are sent until the hold is cleared, so the queue waits instead of failing.
+                The queue tries one sheet every <?= (int) PRINT_SUPPLY_RETRY_MINUTES ?> minutes and clears this hold itself
+                once a sheet prints, so nothing is sent blindly into an empty tray.
             </p>
             <div class="banner-actions">
                 <a class="btn btn-danger btn-sm" href="<?= e(url('admin/maintenance.php')) ?>"><?= icon('printer') ?> Clear the hold</a>
