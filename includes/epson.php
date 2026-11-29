@@ -284,6 +284,15 @@ final class EpsonClient
             }
         });
 
+        // Usually the stop arrives as status_reason beside processing_stopped,
+        // but Epson sometimes names the stop in the status field itself. Accept
+        // that too, or the queue treats a stopped job as still printing and the
+        // printer keeps reporting the raw reason until the stuck-job timeout.
+        if (in_array($status, ['media_empty', 'media_jam', 'marker_supply_empty', 'stopped_other'], true)) {
+            $reason = $reason !== '' ? $reason : $status;
+            $status = 'processing_stopped';
+        }
+
         return ['status' => $status, 'reason' => $reason];
     }
 
@@ -307,7 +316,12 @@ final class EpsonClient
             in_array($status, ['completed', 'finished', 'printed', 'success', 'done'], true) => ['status' => 'completed', 'detail' => $detail],
             in_array($status, ['cancelled', 'canceled'], true) => ['status' => 'cancelled', 'detail' => $detail],
             in_array($status, ['error', 'error_occurred', 'failed', 'aborted', 'expired'], true) => ['status' => 'failed', 'detail' => $detail],
-            in_array($status, ['media_empty', 'media_jam', 'marker_supply_empty', 'stopped_other'], true) => ['status' => 'printing', 'detail' => ucfirst(str_replace('_', ' ', $status)) . ' — check the printer'],
+            in_array($status, ['media_empty', 'media_jam', 'marker_supply_empty', 'stopped_other'], true) => ['status' => 'printing', 'detail' => match ($status) {
+                'media_empty'         => 'Out of paper — check the printer',
+                'media_jam'           => 'Paper jam — check the printer',
+                'marker_supply_empty' => 'Out of ink — check the printer',
+                default               => 'Printer stopped — check the printer',
+            }],
             default => ['status' => 'printing', 'detail' => $detail],
         };
     }

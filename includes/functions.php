@@ -1461,7 +1461,14 @@ function printer_live_status_now(?EpsonClient $epson = null): array
         'attention_required'  => ['Needs attention', 'The printer paused this job — check its display.'],
     ];
 
-    if ($job['status'] === 'processing_stopped' || isset($stops[$job['reason']])) {
+    // A reason can linger on a job that has since finished; only a job that is
+    // still on the printer can be stopped by paper or ink.
+    $jobFinished = in_array($job['status'], [
+        'completed', 'finished', 'printed', 'cancelled', 'canceled',
+        'error', 'error_occurred', 'failed', 'aborted', 'expired',
+    ], true);
+
+    if (!$jobFinished && ($job['status'] === 'processing_stopped' || isset($stops[$job['reason']]))) {
         [$label, $hint] = $stops[$job['reason']] ?? $stops['attention_required'];
 
         return array_merge($status, [

@@ -85,7 +85,9 @@ app_start('admin', 'maintenance', 'Printer maintenance', 'Pause the queue and lo
                     <strong>Last automatic try:</strong> <?= e($lastTry['ago']) ?> ago —
                     <?= match ($lastTry['result']) {
                         'printing' => 'that sheet is on the printer now.',
-                        'failed'   => 'the tray was still empty, so the sheet went back in the queue.',
+                        'failed'   => $supplyHold['reason'] === 'marker_supply_empty'
+                            ? 'the ink was still reported empty, so the sheet went back in the queue.'
+                            : 'the tray was still empty, so the sheet went back in the queue.',
                         'printed'  => 'that sheet printed.',
                         default    => 'the sheet was sent to the printer.',
                     } ?>

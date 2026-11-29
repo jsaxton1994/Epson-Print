@@ -361,8 +361,12 @@ try {
                 }
 
                 // A stopped job is paper, ink or a jam: hold the queue and tell
-                // the operator now, rather than feeding it the next photo.
-                if (in_array($stopReason, ['media_empty', 'media_jam', 'marker_supply_empty'], true)) {
+                // the operator now, rather than feeding it the next photo. A
+                // finished job can still carry Epson's last reason, and that is
+                // not a new stop: re-holding on it would keep the queue dead
+                // long after the sheet printed.
+                if (!in_array($photoStatus, ['completed', 'cancelled'], true)
+                    && in_array($stopReason, ['media_empty', 'media_jam', 'marker_supply_empty'], true)) {
                     $supplyAction = printer_supply_note_stop($stopReason);
 
                     if ($supplyAction === 'alert') {
