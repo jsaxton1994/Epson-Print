@@ -605,6 +605,45 @@ function printer_supply_retry_arm(): void
 }
 
 /**
+ * When the held queue next tries a sheet, for the Maintenance page.
+ *
+ * Returns null when no automatic retry is queued: no hold, a jam, or a hold
+ * that is not a paper/ink wait. 'due' means the worker has not reached the
+ * attempt yet (it runs on the cron tick). 'on_printer' means a sheet is still
+ * stopped on the printer: the printer resumes that one by itself when paper is
+ * loaded, and the retry timer only covers Epson ending the job instead.
+ *
+ * @return array{at:string,in:int,due:bool,on_printer:bool}|null
+ */
+function printer_supply_next_retry(): ?array
+{
+    $hold = printer_supply_block();
+
+    if (!$hold['active'] || !printer_stop_is_waitable((string) $hold['reason'])) {
+        return null;
+    }
+
+    $onPrinter = (int) db_val(
+        "SELECT COUNT(*) FROM order_photos p
+         JOIN orders o ON o.id = p.order_id
+         WHERE p.status = 'printing' AND o.status <> 'cancelled'"
+    ) > 0;
+
+    $at = strtotime((string) setting('printer_supply_retry_at', '')) ?: 0;
+
+    if ($at === 0) {
+        return ['at' => '', 'in' => 0, 'due' => true, 'on_printer' => $onPrinter];
+    }
+
+    return [
+        'at'         => date('H:i', $at),
+        'in'         => max(0, $at - time()),
+        'due'        => time() >= $at,
+        'on_printer' => $onPrinter,
+    ];
+}
+
+/**
  * Whether a stop reason means the sheet never printed, so its photo belongs
  * back in the queue rather than in the reprint list.
  *

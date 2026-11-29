@@ -38,8 +38,9 @@ if (is_post()) {
 
 }
 
-$pause      = printing_pause_info();
-$supplyHold = printer_supply_block();
+$pause        = printing_pause_info();
+$supplyHold   = printer_supply_block();
+$supplyRetry  = printer_supply_next_retry();
 
 $pendingPhotos = (int) db_val("SELECT COUNT(*) FROM order_photos WHERE status = 'pending'" . order_photo_only());
 
@@ -80,6 +81,18 @@ app_start('admin', 'maintenance', 'Printer maintenance', 'Pause the queue and lo
                 Load photo paper or replace the ink. The queue tries one sheet every
                 <?= (int) PRINT_SUPPLY_RETRY_MINUTES ?> minutes and clears the hold by itself as soon as a sheet prints,
                 so clearing it now is only a shortcut.
+                <?php if ($supplyRetry !== null && $supplyRetry['on_printer']): ?>
+                    <strong>A sheet is stopped on the printer:</strong> it resumes by itself when the paper is loaded.
+                    If Epson ends that job instead, the queue re-tries every <?= (int) PRINT_SUPPLY_RETRY_MINUTES ?> minutes
+                    and clears the hold on the first sheet that prints.
+                <?php elseif ($supplyRetry !== null): ?>
+                    <strong><?= $supplyRetry['due']
+                        ? 'The next automatic try is due now'
+                        : 'Next automatic try in ' . e(human_duration($supplyRetry['in']))
+                            . ($supplyRetry['at'] !== '' ? ' (at ' . e($supplyRetry['at']) . ' UTC)' : '') ?>:</strong>
+                    it prints if the paper is loaded; if the tray is still empty the sheet fails again,
+                    the hold re-arms and the queue tries again <?= (int) PRINT_SUPPLY_RETRY_MINUTES ?> minutes later.
+                <?php endif; ?>
             </p>
             <div class="banner-actions">
                 <form method="post" action="<?= e(url('admin/maintenance.php')) ?>">
