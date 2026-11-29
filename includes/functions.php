@@ -537,6 +537,9 @@ function printer_supply_note_stop(string $reason): ?string
         'Photos left for the active order: ' . $health['queued'],
         '',
         'Printing has been held so no more photos are sent until the printer is ready.',
+        printer_stop_is_waitable($reason)
+            ? 'The sheet that could not print is back in the queue and prints once the printer is loaded.'
+            : 'Check the sheet, then reprint it from the order page if it was damaged.',
         'Clear the alert from the dashboard\'s Maintenance link (or press Resume) once the printer is loaded.',
     ]);
 
@@ -569,6 +572,61 @@ function printer_supply_clear(): void
     set_setting('printer_supply_block_label', '');
     set_setting('printer_supply_block_at', '');
     set_setting('printer_supply_alerted_at', '');
+}
+
+/**
+ * Whether a stop reason means the sheet never printed, so its photo belongs
+ * back in the queue rather than in the reprint list.
+ *
+ * Out of paper and out of ink stop the printer before it can put anything on
+ * the sheet. A jam is not included: the sheet may have been dragged through
+ * partly printed, so the operator decides whether to reprint it.
+ */
+function printer_stop_is_waitable(string $reason): bool
+{
+    return in_array($reason, ['media_empty', 'marker_supply_empty'], true);
+}
+
+/**
+ * Put a photo back in the queue after a supply stop failed its Epson job.
+ *
+ * The job is gone, so the row loses its job id and print times and returns to
+ * 'pending': once the paper or ink is topped up and the hold is cleared, the
+ * queue sends it again in its usual place.
+ *
+ * @param array<string,mixed> $photo Row with at least id and order_id.
+ */
+function printer_requeue_unprinted_photo(array $photo, string $reason, string $actor = 'Cron'): void
+{
+    $photoId = (int) ($photo['id'] ?? 0);
+    $orderId = (int) ($photo['order_id'] ?? 0);
+
+    if ($photoId <= 0) {
+        return;
+    }
+
+    $row = [
+        'status'        => 'pending',
+        'epson_job_id'  => null,
+        'printed_at'    => null,
+        'error_message' => null,
+    ];
+
+    if (print_started_column_ready()) {
+        $row['print_started_at'] = null;
+    }
+
+    db_update('order_photos', $row, 'id = ?', [$photoId]);
+
+    if ($orderId > 0) {
+        sync_order_status($orderId, $actor);
+        log_order_event(
+            $orderId,
+            'printing',
+            printer_supply_label($reason) . ': the sheet did not print, so it goes back in the queue and prints once the printer is ready.',
+            $actor
+        );
+    }
 }
 
 /**
@@ -2239,6 +2297,13 @@ function release_stuck_photos(string $actor = 'Cron'): array
         return [];
     }
 
+    // While a paper or ink stop holds the printer, a photo still marked
+    // printing is waiting for the operator, not stuck: failing it would undo
+    // the hold and ask for a reprint of something that never printed.
+    if (printer_supply_block()['active']) {
+        return [];
+    }
+
     $cutoff = date('Y-m-d H:i:s', time() - (PRINT_JOB_STUCK_MINUTES * 60));
 
     try {
@@ -3291,7 +3356,9 @@ function sync_order_status(int $orderId, ?string $actor = null): string
         $message = $sent . ' of ' . $total . ' photos sent to the printer'
             . ($pending > 0 ? '; ' . $pending . ' still queued.' : '.')
             . ($sheetWaiting && $completed === $total ? ' The order details sheet prints next.' : '');
-    } elseif ($order['status'] === 'accepted' && $pending > 0) {
+    } elseif (in_array($order['status'], ['accepted', 'printing'], true) && $pending > 0) {
+        // An order whose photo came back to the queue (a supply stop, a failed
+        // send) keeps its place as accepted instead of dropping to unaccepted.
         $status  = 'accepted';
         $message = 'Waiting to print: ' . $pending . ' of ' . $total . ' photos still in the automatic queue.';
     } else {

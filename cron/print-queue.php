@@ -270,7 +270,30 @@ try {
                 $photoStatus  = $result['status'];
                 $isDetailsRow = ($printing['kind'] ?? 'photo') === 'details';
 
-                if ($photoStatus === 'failed' && $isDetailsRow) {
+                // Out of paper (or ink) fails the job before the sheet prints.
+                // That is not a print failure: the row goes back in the queue and
+                // the printer is held below, so topping it up prints the photo
+                // instead of leaving a reprint for the operator.
+                $stopReason = (string) ($jobState['reason'] ?? '');
+                $heldReason = (string) ($supplyHold['reason'] ?? '');
+                $supplyWait = $photoStatus === 'failed'
+                    && (printer_stop_is_waitable($stopReason) || printer_stop_is_waitable($heldReason));
+
+                if ($supplyWait) {
+                    printer_requeue_unprinted_photo($printing, printer_stop_is_waitable($stopReason) ? $stopReason : $heldReason);
+
+                    // The next photo is already uploaded; it would fail the same
+                    // way, so drop that job rather than feeding the printer.
+                    if ($prepared !== null) {
+                        try {
+                            $epson->cancelJob((string) ($prepared['job']['jobId'] ?? ''));
+                        } catch (Throwable) {
+                            // Epson also expires jobs that are never started.
+                        }
+
+                        $prepared = null;
+                    }
+                } elseif ($photoStatus === 'failed' && $isDetailsRow) {
                     // The sheet is an extra, not the customer's photo: drop it
                     // instead of failing the order or asking for a reprint.
                     $photoStatus = 'cancelled';
@@ -282,7 +305,7 @@ try {
                     );
                 }
 
-                if ($photoStatus !== 'printing') {
+                if (!$supplyWait && $photoStatus !== 'printing') {
                     db_update('order_photos', [
                         'status'        => $photoStatus,
                         'printed_at'    => $photoStatus === 'completed'
@@ -326,8 +349,6 @@ try {
 
                 // A stopped job is paper, ink or a jam: hold the queue and tell
                 // the operator now, rather than feeding it the next photo.
-                $stopReason = (string) ($jobState['reason'] ?? '');
-
                 if (in_array($stopReason, ['media_empty', 'media_jam', 'marker_supply_empty'], true)) {
                     $supplyAction = printer_supply_note_stop($stopReason);
 
@@ -343,6 +364,13 @@ try {
                     printer_supply_clear();
                     $supplyHold = printer_supply_block();
                     $messages[] = 'The printer is moving again; the paper/ink hold was cleared.';
+                }
+
+                // The failed job is gone and the printer is held: end the run
+                // rather than waiting out a poll interval on nothing.
+                if ($supplyWait) {
+                    $messages[] = 'The sheet is back in the queue; printing waits until the printer is topped up and the hold is cleared.';
+                    break;
                 }
 
                 // Poll quickly at the start of a sheet so a short job is noticed
@@ -515,6 +543,9 @@ try {
         $statusDeadline = microtime(true) + STATUS_BATCH_SECONDS;
         $checked        = 0;
         $touchedOrders  = [];
+        // A stop seen before the job failed, used when Epson omits the reason
+        // from the failed status itself.
+        $heldReason = (string) (printer_supply_block()['reason'] ?? '');
 
         foreach ($jobs as $index => $photo) {
             if ($index > 0 && microtime(true) >= $statusDeadline) {
@@ -524,9 +555,9 @@ try {
             $lastCheck = print_last_check_at();
 
             try {
-                $result = $epson->interpretJobStatus(
-                    $epson->jobStatus((string) $photo['epson_job_id'])
-                );
+                $payload = $epson->jobStatus((string) $photo['epson_job_id']);
+                $result  = $epson->interpretJobStatus($payload);
+                $state   = $epson->jobState($payload);
                 $checked++;
                 $transportNote = null;
                 print_note_status_check();
@@ -534,6 +565,20 @@ try {
 
                 if ($result['status'] !== $photo['status']) {
                     $nextStatus = $result['status'];
+                    $stopReason = (string) ($state['reason'] ?? '');
+
+                    if ($nextStatus === 'failed'
+                        && (printer_stop_is_waitable($stopReason) || printer_stop_is_waitable($heldReason))) {
+                        // The printer never fed the sheet: queue it again and
+                        // hold the printer instead of marking a print failure.
+                        $supplyReason = printer_stop_is_waitable($stopReason) ? $stopReason : $heldReason;
+                        printer_requeue_unprinted_photo($photo, $supplyReason);
+                        printer_supply_note_stop($supplyReason);
+                        $messages[] = 'The printer had ' . strtolower(printer_supply_label($supplyReason))
+                            . '; the sheet is back in the queue.';
+
+                        continue;
+                    }
 
                     if ($nextStatus === 'failed' && ($photo['kind'] ?? 'photo') === 'details') {
                         $nextStatus = 'cancelled';

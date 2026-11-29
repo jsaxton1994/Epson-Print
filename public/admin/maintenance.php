@@ -75,7 +75,8 @@ app_start('admin', 'maintenance', 'Printer maintenance', 'Pause the queue and lo
             <p>
                 The printer reported <span class="mono"><?= e($supplyHold['reason']) ?></span>
                 <?= $supplyHold['since'] !== '' ? e(time_ago($supplyHold['since'])) : 'just now' ?>.
-                No new photos are being sent, so the queue cannot fail against it.
+                No new photos are being sent, so the queue cannot fail against it, and a sheet the printer
+                could not print is back in the queue rather than marked failed.
                 Load photo paper or replace the ink, then clear the hold.
             </p>
             <div class="banner-actions">
