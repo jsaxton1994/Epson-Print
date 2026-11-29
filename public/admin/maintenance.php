@@ -116,6 +116,10 @@ app_start('admin', 'maintenance', 'Printer maintenance', 'Pause the queue and lo
                         : 'it prints if the paper is loaded; if the tray is still empty the sheet fails again,' ?>
                     the hold re-arms and the queue tries again <?= (int) PRINT_SUPPLY_RETRY_MINUTES ?> minutes later.
                 <?php endif; ?>
+                <?php if ($pause['paused']): ?>
+                    <strong>Printing is paused</strong>, so the automatic try waits until you press
+                    <strong>Resume printing</strong>.
+                <?php endif; ?>
             </p>
             <div class="banner-actions">
                 <form method="post" action="<?= e(url('admin/maintenance.php')) ?>">
