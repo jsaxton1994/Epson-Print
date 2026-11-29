@@ -280,8 +280,17 @@ try {
                 // instead of leaving a reprint for the operator.
                 $stopReason = (string) ($jobState['reason'] ?? '');
                 $heldReason = (string) ($supplyHold['reason'] ?? '');
-                $supplyWait = $photoStatus === 'failed'
-                    && (printer_stop_is_waitable($stopReason) || printer_stop_is_waitable($heldReason));
+
+                // Epson accepted the job but the printer has not started it:
+                // the printer is refusing work, not failing the print, so the
+                // sheet goes back in the queue and the queue is held below.
+                if (printer_job_unstarted($jobState, $printing['print_started_at'] ?? null)) {
+                    $stopReason = 'printer_not_starting';
+                }
+
+                $supplyWait = $stopReason === 'printer_not_starting'
+                    || ($photoStatus === 'failed'
+                        && (printer_stop_is_waitable($stopReason) || printer_stop_is_waitable($heldReason)));
 
                 if ($supplyWait) {
                     printer_supply_note_try_result((int) $printing['id'], 'failed');
@@ -366,7 +375,7 @@ try {
                 // not a new stop: re-holding on it would keep the queue dead
                 // long after the sheet printed.
                 if (!in_array($photoStatus, ['completed', 'cancelled'], true)
-                    && in_array($stopReason, ['media_empty', 'media_jam', 'marker_supply_empty'], true)) {
+                    && in_array($stopReason, ['media_empty', 'media_jam', 'marker_supply_empty', 'printer_not_starting'], true)) {
                     $supplyAction = printer_supply_note_stop($stopReason);
 
                     if ($supplyAction === 'alert') {
@@ -376,7 +385,12 @@ try {
                         $messages[] = 'Printer still stopped: ' . printer_supply_label($stopReason) . '.';
                     }
 
-                    set_setting('printer_supply_stopped_job', (string) $printing['epson_job_id']);
+                    // Only a job Epson stopped can prove the printer is moving
+                    // again when it resumes; the unstarted job is requeued.
+                    if ($stopReason !== 'printer_not_starting') {
+                        set_setting('printer_supply_stopped_job', (string) $printing['epson_job_id']);
+                    }
+
                     $supplyHold = printer_supply_block();
                 } elseif ($supplyHold['active']
                     && $result['status'] === 'printing'
@@ -392,7 +406,9 @@ try {
                 // The failed job is gone and the printer is held: end the run
                 // rather than waiting out a poll interval on nothing.
                 if ($supplyWait) {
-                    $messages[] = 'The sheet is back in the queue; printing waits until the printer is topped up and the hold is cleared.';
+                    $messages[] = $stopReason === 'printer_not_starting'
+                        ? 'The printer did not start the sheet; it is back in the queue and printing is held.'
+                        : 'The sheet is back in the queue; printing waits until the printer is topped up and the hold is cleared.';
                     break;
                 }
 
@@ -599,6 +615,17 @@ try {
                 $transportNote = null;
                 print_note_status_check();
                 $touchedOrders[(int) $photo['order_id']] = true;
+
+                if (printer_job_unstarted($state, $photo['print_started_at'] ?? null)) {
+                    // Accepted by Epson but never started: the printer is
+                    // refusing work. Put the sheet back and hold the queue.
+                    printer_supply_note_try_result((int) $photo['id'], 'failed');
+                    printer_requeue_unprinted_photo($photo, 'printer_not_starting');
+                    printer_supply_note_stop('printer_not_starting');
+                    $messages[] = 'The printer did not start an accepted sheet; it is back in the queue and printing is held.';
+
+                    continue;
+                }
 
                 if ($result['status'] !== $photo['status']) {
                     $nextStatus = $result['status'];

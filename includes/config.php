@@ -16,7 +16,7 @@ const APP_NAME    = 'PrintFree';
 
 // Shown centred in the site footer. Bump on every push so the live site
 // makes it obvious which build is deployed (1.0.0 → 1.0.1 → 1.0.2 …).
-const APP_VERSION = '1.17.13';
+const APP_VERSION = '1.17.14';
 const APP_TIMEZONE = 'UTC';
 
 // Set to true only while developing: it prints PHP errors into the page.
@@ -116,6 +116,13 @@ const PRINT_SUPPLY_REMINDER_MINUTES = 60;
 // at this interval: it prints if the tray was filled, or fails again with the
 // same reason and re-arms the hold. Loading paper needs no button press.
 const PRINT_SUPPLY_RETRY_MINUTES = 10;
+
+// Epson can accept a job and then never start it (printer offline, out of ink,
+// paper or attention on its panel). Normal sheets start in seconds, so a job
+// still waiting after this long means the printer is refusing work: the sheet
+// goes back in the queue and the queue is held instead of waiting for the
+// 45-minute stuck-job timeout and failing the photo.
+const PRINT_START_WAIT_MINUTES = 3;
 
 // Fallback sheet time when no completed sheets have been measured yet. High
 // quality 4 x 6 measures 165-199 s on this printer.

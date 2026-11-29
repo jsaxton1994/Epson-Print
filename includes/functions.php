@@ -452,6 +452,7 @@ function printer_supply_label(string $reason): string
         'media_empty'         => 'Out of photo paper',
         'media_jam'           => 'Paper jam',
         'marker_supply_empty' => 'Out of ink',
+        'printer_not_starting' => 'The printer is refusing work',
         default               => 'Printer needs attention',
     };
 }
@@ -538,8 +539,13 @@ function printer_supply_note_stop(string $reason): ?string
         '',
         'Printing has been held so no more photos are sent until the printer is ready.',
         printer_stop_is_waitable($reason)
-            ? 'The sheet that could not print is back in the queue; the queue re-tries every '
-                . PRINT_SUPPLY_RETRY_MINUTES . ' minutes and carries on by itself once a sheet goes through.'
+            ? ($reason === 'printer_not_starting'
+                ? 'Epson accepted the sheet but the printer did not start it within '
+                    . PRINT_START_WAIT_MINUTES . ' minutes, so the sheet is back in the queue and nothing new is sent.'
+                    . ' The queue tries one sheet every ' . PRINT_SUPPLY_RETRY_MINUTES
+                    . ' minutes and carries on by itself once a sheet starts.'
+                : 'The sheet that could not print is back in the queue; the queue re-tries every '
+                    . PRINT_SUPPLY_RETRY_MINUTES . ' minutes and carries on by itself once a sheet goes through.')
             : 'Check the sheet, then reprint it from the order page if it was damaged.',
         'You can also clear the hold now from the dashboard\'s Maintenance link (or press Resume).',
     ]);
@@ -704,12 +710,35 @@ function printer_supply_next_retry(): ?array
  * back in the queue rather than in the reprint list.
  *
  * Out of paper and out of ink stop the printer before it can put anything on
- * the sheet. A jam is not included: the sheet may have been dragged through
- * partly printed, so the operator decides whether to reprint it.
+ * the sheet. A job the printer never starts never fed either, so it counts too.
+ * A jam is not included: the sheet may have been dragged through partly
+ * printed, so the operator decides whether to reprint it.
  */
 function printer_stop_is_waitable(string $reason): bool
 {
-    return in_array($reason, ['media_empty', 'marker_supply_empty'], true);
+    return in_array($reason, ['media_empty', 'marker_supply_empty', 'printer_not_starting'], true);
+}
+
+/**
+ * Whether Epson has accepted a job but the printer has not started it.
+ *
+ * The clock runs from the print command (print_started_at). Normal sheets start
+ * within seconds; one still waiting after PRINT_START_WAIT_MINUTES means the
+ * printer is refusing work (offline, out of ink or paper, or waiting on its
+ * panel). Noticing that early lets the queue hold and put the sheet back
+ * instead of leaving it until the PRINT_JOB_STUCK_MINUTES timeout fails it.
+ *
+ * @param array<string,mixed> $state Epson job state from jobState()
+ */
+function printer_job_unstarted(array $state, ?string $startedAt, int $minutes = PRINT_START_WAIT_MINUTES): bool
+{
+    if (!in_array((string) ($state['status'] ?? ''), ['pending', 'pending_held'], true)) {
+        return false;
+    }
+
+    $started = $startedAt !== null && trim($startedAt) !== '' ? strtotime($startedAt) : false;
+
+    return $started !== false && (time() - $started) >= max(1, $minutes) * 60;
 }
 
 /**

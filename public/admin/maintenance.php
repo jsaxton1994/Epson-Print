@@ -79,15 +79,20 @@ app_start('admin', 'maintenance', 'Printer maintenance', 'Pause the queue and lo
                 <?= $supplyHold['since'] !== '' ? e(time_ago($supplyHold['since'])) : 'just now' ?>.
                 No new photos are being sent, so the queue cannot fail against it, and a sheet the printer
                 could not print is back in the queue rather than marked failed.
-                Load photo paper or replace the ink. Clearing the hold now is only a shortcut:
+                <?= $supplyHold['reason'] === 'printer_not_starting'
+                    ? 'Epson accepted the last sheet but the printer never started it, so check its screen, ink, paper and Wi-Fi.'
+                    : 'Load photo paper or replace the ink.' ?>
+                Clearing the hold now is only a shortcut:
                 the queue tests the printer by itself and clears the hold once a sheet prints.
                 <?php if ($lastTry !== null): ?>
                     <strong>Last automatic try:</strong> <?= e($lastTry['ago']) ?> ago —
                     <?= match ($lastTry['result']) {
                         'printing' => 'that sheet is on the printer now.',
-                        'failed'   => $supplyHold['reason'] === 'marker_supply_empty'
-                            ? 'the ink was still reported empty, so the sheet went back in the queue.'
-                            : 'the tray was still empty, so the sheet went back in the queue.',
+                        'failed'   => match ($supplyHold['reason']) {
+                            'marker_supply_empty'  => 'the ink was still reported empty, so the sheet went back in the queue.',
+                            'printer_not_starting' => 'the printer still did not start the sheet, so it went back in the queue.',
+                            default                => 'the tray was still empty, so the sheet went back in the queue.',
+                        },
                         'printed'  => 'that sheet printed.',
                         default    => 'the sheet was sent to the printer.',
                     } ?>
@@ -101,7 +106,9 @@ app_start('admin', 'maintenance', 'Printer maintenance', 'Pause the queue and lo
                         ? 'The next automatic try is due now'
                         : 'Next automatic try in ' . e(human_duration($supplyRetry['in']))
                             . ($supplyRetry['at'] !== '' ? ' (at ' . e($supplyRetry['at']) . ' UTC)' : '') ?>:</strong>
-                    it prints if the paper is loaded; if the tray is still empty the sheet fails again,
+                    <?= $supplyHold['reason'] === 'printer_not_starting'
+                        ? 'it starts if the printer is ready; if it still does not start, the sheet goes back in the queue,'
+                        : 'it prints if the paper is loaded; if the tray is still empty the sheet fails again,' ?>
                     the hold re-arms and the queue tries again <?= (int) PRINT_SUPPLY_RETRY_MINUTES ?> minutes later.
                 <?php endif; ?>
             </p>

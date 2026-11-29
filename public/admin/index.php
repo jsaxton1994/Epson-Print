@@ -199,6 +199,24 @@ app_start('admin', 'dashboard', 'Dashboard', 'Photo queue, printer health and se
             </div>
         </div>
     </div>
+<?php elseif ($supplyHold['active'] && $supplyHold['reason'] === 'printer_not_starting'): ?>
+    <div class="banner banner-danger" role="alert">
+        <?= icon('alert') ?>
+        <div>
+            <strong>The printer is refusing work</strong>
+            <p>
+                Epson accepted a sheet <?= $supplyHold['since'] !== '' ? e(time_ago($supplyHold['since'])) : 'just now' ?>
+                but the printer has not started it within <?= (int) PRINT_START_WAIT_MINUTES ?> minutes.
+                That photo is back in the queue and no more sheets are sent, so nothing piles up behind a printer
+                that is not taking jobs. Check the printer itself — its screen, ink, paper and Wi-Fi connection.
+                The queue tries one sheet every <?= (int) PRINT_SUPPLY_RETRY_MINUTES ?> minutes and clears this
+                hold by itself once a sheet starts.
+            </p>
+            <div class="banner-actions">
+                <a class="btn btn-danger btn-sm" href="<?= e(url('admin/maintenance.php')) ?>"><?= icon('printer') ?> Clear the hold</a>
+            </div>
+        </div>
+    </div>
 <?php elseif ($supplyHold['active']): ?>
     <div class="banner banner-danger">
         <?= icon('alert') ?>
