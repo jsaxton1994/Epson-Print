@@ -175,6 +175,10 @@ try {
         while (microtime(true) < $sendDeadline) {
             print_worker_alive();
 
+            // Set when this pass is the paper/ink hold's automatic retry, so the
+            // sheet it sends is recorded for the Maintenance page.
+            $retrying = false;
+
             // Maintenance mode can be switched on while this run is mid-slice.
             // The deadline above was decided when the run started, so read the
             // switch on every pass too: a pause must stop the next sheet, not
@@ -280,6 +284,7 @@ try {
                     && (printer_stop_is_waitable($stopReason) || printer_stop_is_waitable($heldReason));
 
                 if ($supplyWait) {
+                    printer_supply_note_try_result((int) $printing['id'], 'failed');
                     printer_requeue_unprinted_photo($printing, printer_stop_is_waitable($stopReason) ? $stopReason : $heldReason);
 
                     // The next photo is already uploaded; it would fail the same
@@ -313,6 +318,14 @@ try {
                             : null,
                         'error_message' => $photoStatus === 'failed' ? $result['detail'] : null,
                     ], 'id = ?', [$printing['id']]);
+
+                    if ($photoStatus === 'completed'
+                        && printer_supply_note_try_result((int) $printing['id'], 'printed')) {
+                        // The retry went through: paper is back, so the hold is done.
+                        printer_supply_clear();
+                        $supplyHold = printer_supply_block();
+                        $messages[] = 'The retried sheet printed; the paper/ink hold was cleared.';
+                    }
 
                     if ($photoStatus === 'failed') {
                         $failedTotal++;
@@ -359,8 +372,14 @@ try {
                         $messages[] = 'Printer still stopped: ' . printer_supply_label($stopReason) . '.';
                     }
 
+                    set_setting('printer_supply_stopped_job', (string) $printing['epson_job_id']);
                     $supplyHold = printer_supply_block();
-                } elseif ($supplyHold['active'] && $result['status'] === 'printing') {
+                } elseif ($supplyHold['active']
+                    && $result['status'] === 'printing'
+                    && (string) setting('printer_supply_stopped_job', '') === (string) $printing['epson_job_id']) {
+                    // Only the job Epson actually stopped proves the printer is
+                    // moving again when it resumes. A freshly sent retry stays
+                    // under the hold until it completes.
                     printer_supply_clear();
                     $supplyHold = printer_supply_block();
                     $messages[] = 'The printer is moving again; the paper/ink hold was cleared.';
@@ -419,6 +438,7 @@ try {
             }
 
             if ($supplyHold['active']) {
+                $retrying = true;
                 printer_supply_retry_arm();
                 $messages[] = 'Trying the printer again (' . printer_supply_label((string) $supplyHold['reason'])
                     . '); the hold clears by itself if the sheet prints.';
@@ -497,6 +517,10 @@ try {
             }
 
             $sentTotal++;
+
+            if ($retrying) {
+                printer_supply_note_try((int) ($pending['id'] ?? 0));
+            }
 
             // Mark the order as printing straight away (not only when a photo
             // finishes) so the dashboard reflects the active order.
@@ -581,6 +605,7 @@ try {
                         // The printer never fed the sheet: queue it again and
                         // hold the printer instead of marking a print failure.
                         $supplyReason = printer_stop_is_waitable($stopReason) ? $stopReason : $heldReason;
+                        printer_supply_note_try_result((int) $photo['id'], 'failed');
                         printer_requeue_unprinted_photo($photo, $supplyReason);
                         printer_supply_note_stop($supplyReason);
                         $messages[] = 'The printer had ' . strtolower(printer_supply_label($supplyReason))
@@ -606,6 +631,12 @@ try {
                             : null,
                         'error_message' => $nextStatus === 'failed' ? $result['detail'] : null,
                     ], 'id = ?', [$photo['id']]);
+
+                    if ($nextStatus === 'completed'
+                        && printer_supply_note_try_result((int) $photo['id'], 'printed')) {
+                        printer_supply_clear();
+                        $messages[] = 'The retried sheet printed; the paper/ink hold was cleared.';
+                    }
                 }
             } catch (EpsonException $e) {
                 if ($e->transport) {

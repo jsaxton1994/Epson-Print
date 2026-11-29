@@ -549,6 +549,9 @@ function printer_supply_note_stop(string $reason): ?string
         set_setting('printer_supply_block_label', $label);
         set_setting('printer_supply_block_at', now());
         set_setting('printer_supply_alerted_at', now());
+        set_setting('printer_supply_last_try_at', '');
+        set_setting('printer_supply_last_try_photo', '');
+        set_setting('printer_supply_last_try_result', '');
         printer_supply_retry_arm();
         send_queue_alert($label . ' — printing is held', $body);
 
@@ -575,6 +578,59 @@ function printer_supply_clear(): void
     set_setting('printer_supply_block_at', '');
     set_setting('printer_supply_alerted_at', '');
     set_setting('printer_supply_retry_at', '');
+    set_setting('printer_supply_stopped_job', '');
+    set_setting('printer_supply_last_try_at', '');
+    set_setting('printer_supply_last_try_photo', '');
+    set_setting('printer_supply_last_try_result', '');
+}
+
+/** Remember which photo the held queue last tried, so the page can report it. */
+function printer_supply_note_try(int $photoId): void
+{
+    set_setting('printer_supply_last_try_at', now());
+    set_setting('printer_supply_last_try_photo', (string) $photoId);
+    set_setting('printer_supply_last_try_result', 'printing');
+}
+
+/**
+ * Record how the sheet the hold last tried ended.
+ *
+ * Returns true when the photo is that retried sheet, so the caller can clear a
+ * hold that has just proved the printer works again.
+ */
+function printer_supply_note_try_result(int $photoId, string $result): bool
+{
+    if ((int) setting('printer_supply_last_try_photo', 0) !== $photoId) {
+        return false;
+    }
+
+    set_setting('printer_supply_last_try_result', $result);
+
+    return true;
+}
+
+/**
+ * The last automatic try while a hold is active, for the Maintenance page.
+ *
+ * @return array{at:string,ago:string,result:string}|null
+ */
+function printer_supply_last_try(): ?array
+{
+    if (!printer_supply_block()['active']) {
+        return null;
+    }
+
+    $at = (string) setting('printer_supply_last_try_at', '');
+
+    if ($at === '') {
+        return null;
+    }
+
+    return [
+        'at'     => $at,
+        'ago'    => human_duration(max(0, time() - (strtotime($at) ?: time()))),
+        'result' => (string) setting('printer_supply_last_try_result', ''),
+    ];
 }
 
 /**
