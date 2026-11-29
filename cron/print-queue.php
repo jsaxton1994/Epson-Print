@@ -293,6 +293,17 @@ try {
                         && (printer_stop_is_waitable($stopReason) || printer_stop_is_waitable($heldReason)));
 
                 if ($supplyWait) {
+                    // An unstarted job is still queued at Epson: cancel it, or it
+                    // could start later and print a second copy of the requeued
+                    // sheet. A failed job needs no cancel.
+                    if ($stopReason === 'printer_not_starting') {
+                        try {
+                            $epson->cancelJob((string) $printing['epson_job_id']);
+                        } catch (Throwable) {
+                            // Epson also expires jobs that are never started.
+                        }
+                    }
+
                     printer_supply_note_try_result((int) $printing['id'], 'failed');
                     printer_requeue_unprinted_photo($printing, printer_stop_is_waitable($stopReason) ? $stopReason : $heldReason);
 
@@ -619,6 +630,14 @@ try {
                 if (printer_job_unstarted($state, $photo['print_started_at'] ?? null)) {
                     // Accepted by Epson but never started: the printer is
                     // refusing work. Put the sheet back and hold the queue.
+                    // Cancel the unstarted job so it cannot print a second copy
+                    // when the printer comes back.
+                    try {
+                        $epson->cancelJob((string) $photo['epson_job_id']);
+                    } catch (Throwable) {
+                        // Epson also expires jobs that are never started.
+                    }
+
                     printer_supply_note_try_result((int) $photo['id'], 'failed');
                     printer_requeue_unprinted_photo($photo, 'printer_not_starting');
                     printer_supply_note_stop('printer_not_starting');
