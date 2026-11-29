@@ -606,7 +606,7 @@ function printer_supply_note_try(int $photoId): void
  */
 function printer_supply_note_try_result(int $photoId, string $result): bool
 {
-    if ((int) setting('printer_supply_last_try_photo', 0) !== $photoId) {
+    if ((int) setting('printer_supply_last_try_photo', '0') !== $photoId) {
         return false;
     }
 
