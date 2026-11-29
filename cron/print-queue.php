@@ -175,6 +175,17 @@ try {
         while (microtime(true) < $sendDeadline) {
             print_worker_alive();
 
+            // Maintenance mode can be switched on while this run is mid-slice.
+            // The deadline above was decided when the run started, so read the
+            // switch on every pass too: a pause must stop the next sheet, not
+            // wait for the slice (up to PRINT_SEQUENTIAL_SECONDS) to run out
+            // while the printer keeps working through the queue. The sheet
+            // already on the printer is tracked by the status check below.
+            if (printing_paused()) {
+                $messages[] = 'Printing was paused during this run; no more photos were sent.';
+                break;
+            }
+
             $frontOrder = db_one(
                 "SELECT o.*
                  FROM orders o
