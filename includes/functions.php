@@ -3047,10 +3047,11 @@ function photo_apply_orientation($image, int $orientation)
 }
 
 /**
- * The bytes actually sent to the printer: the whole photo fitted inside the
- * order's paper at 300 dpi, with the strip the photo cannot fill taken up by a
- * blurred copy of the photo itself — so nothing is cropped and the sheet has no
- * white frame around the picture.
+ * The bytes actually sent to the printer: the whole photo scaled to the
+ * order's paper at 300 dpi. The picture fills the sheet edge to edge with no
+ * border, no fill and nothing cropped, which means a photo whose shape differs
+ * from the paper's is scaled unevenly to reach it (a 9:16 phone shot prints
+ * about 19% wider on a 4 x 6 sheet).
  *
  * This replaces the printer's own borderless crop, which takes everything off
  * the top edge once a photo is even slightly narrower than the paper.
@@ -3126,51 +3127,9 @@ function prepare_photo_for_paper(array $order, array $photo): ?array
     // Transparent PNGs land on white photo paper, never a black box.
     imagefill($canvas, 0, 0, imagecolorallocate($canvas, 255, 255, 255));
 
-    // Background: the photo enlarged to cover the sheet, blurred and darkened,
-    // so the strip around the picture is filled with the picture's own colours
-    // instead of a white frame.
-    $coverScale  = max($printWidth / $width, $printHeight / $height);
-    $coverWidth  = (int) ceil($width * $coverScale);
-    $coverHeight = (int) ceil($height * $coverScale);
-
-    imagecopyresampled(
-        $canvas,
-        $image,
-        (int) round(($printWidth - $coverWidth) / 2),
-        (int) round(($printHeight - $coverHeight) / 2),
-        0,
-        0,
-        $coverWidth,
-        $coverHeight,
-        $width,
-        $height
-    );
-
-    if (function_exists('imagefilter')) {
-        for ($pass = 0; $pass < 3; $pass++) {
-            imagefilter($canvas, IMG_FILTER_GAUSSIAN_BLUR);
-        }
-
-        imagefilter($canvas, IMG_FILTER_BRIGHTNESS, -26);
-    }
-
-    // The photo itself, whole and centred, on top of that background.
-    $fitScale  = min($printWidth / $width, $printHeight / $height);
-    $fitWidth  = max(1, (int) round($width * $fitScale));
-    $fitHeight = max(1, (int) round($height * $fitScale));
-
-    imagecopyresampled(
-        $canvas,
-        $image,
-        (int) round(($printWidth - $fitWidth) / 2),
-        (int) round(($printHeight - $fitHeight) / 2),
-        0,
-        0,
-        $fitWidth,
-        $fitHeight,
-        $width,
-        $height
-    );
+    // The whole photo, stretched to the sheet: every pixel kept, no border and
+    // no fill, so the printer has nothing left to crop or pad.
+    imagecopyresampled($canvas, $image, 0, 0, 0, 0, $printWidth, $printHeight, $width, $height);
 
     ob_start();
     $ok   = imagejpeg($canvas, null, 92);
