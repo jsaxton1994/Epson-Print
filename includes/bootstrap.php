@@ -22,5 +22,6 @@ require_once __DIR__ . '/layout.php';
 
 settings_prune_removed_features();
 settings_prune_ink_monitor();
+order_events_fix_auto_approval_wording();
 
 start_app_session();

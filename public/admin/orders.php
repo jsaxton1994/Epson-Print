@@ -14,6 +14,7 @@ $status  = input('status', 'all');
 $allowed = ['all', 'pending', 'accepted', 'printing', 'completed', 'cancelled', 'failed'];
 $status  = in_array($status, $allowed, true) ? $status : 'all';
 $search  = mb_substr(input('q'), 0, 80);
+$autoOnly = input('auto', '') === '1';
 
 $where  = [];
 $params = [];
@@ -27,6 +28,12 @@ if ($search !== '') {
     $where[]  = "(o.reference LIKE ? OR u.name LIKE ? OR u.email LIKE ?
                  OR EXISTS (SELECT 1 FROM order_photos p WHERE p.order_id = o.id AND p.file_name LIKE ?))";
     array_push($params, '%' . $search . '%', '%' . $search . '%', '%' . $search . '%', '%' . $search . '%');
+}
+
+if ($autoOnly) {
+    $where[]  = "EXISTS (SELECT 1 FROM order_events e
+                          WHERE e.order_id = o.id AND e.status = 'accepted' AND e.actor = ?)";
+    $params[] = AUTO_APPROVER_ACTOR;
 }
 
 $whereSql = $where === [] ? '' : ' WHERE ' . implode(' AND ', $where);
@@ -60,7 +67,11 @@ $tabs = [
     'cancelled' => 'Cancelled',
 ];
 
-$queryBase = array_filter(['status' => $status === 'all' ? null : $status, 'q' => $search !== '' ? $search : null]);
+$queryBase = array_filter([
+    'status' => $status === 'all' ? null : $status,
+    'q'      => $search !== '' ? $search : null,
+    'auto'   => $autoOnly ? '1' : null,
+]);
 
 app_start('admin', 'orders', 'Orders', 'Every photo job, with the controls to move it along.');
 ?>
@@ -70,10 +81,16 @@ app_start('admin', 'orders', 'Orders', 'Every photo job, with the controls to mo
         <div class="filter-tabs">
             <?php foreach ($tabs as $key => $label): ?>
                 <a class="filter-tab <?= $status === $key ? 'is-active' : '' ?>"
-                   href="?<?= e(http_build_query(array_filter(['status' => $key === 'all' ? null : $key, 'q' => $search !== '' ? $search : null]))) ?>">
+                   href="?<?= e(http_build_query(array_filter(['status' => $key === 'all' ? null : $key, 'q' => $search !== '' ? $search : null, 'auto' => $autoOnly ? '1' : null]))) ?>">
                     <?= e($label) ?>
                 </a>
             <?php endforeach; ?>
+
+            <a class="filter-tab <?= $autoOnly ? 'is-active' : '' ?>"
+               title="<?= $autoOnly ? 'Show every order again' : 'Show only orders the site approved itself' ?>"
+               href="?<?= e(http_build_query(array_filter(['status' => $status === 'all' ? null : $status, 'q' => $search !== '' ? $search : null, 'auto' => $autoOnly ? null : '1']))) ?>">
+                <?= icon('sparkles', 'badge-icon') ?> Auto-approved<?= $autoOnly ? ' ×' : '' ?>
+            </a>
         </div>
 
         <span class="filter-count"><?= $total ?> <?= $total === 1 ? 'order' : 'orders' ?></span>
@@ -82,13 +99,18 @@ app_start('admin', 'orders', 'Orders', 'Every photo job, with the controls to mo
             <?php if ($status !== 'all'): ?>
                 <input type="hidden" name="status" value="<?= e($status) ?>">
             <?php endif; ?>
+            <?php if ($autoOnly): ?>
+                <input type="hidden" name="auto" value="1">
+            <?php endif; ?>
             <?= icon('search') ?>
             <input class="input" type="search" name="q" value="<?= e($search) ?>" placeholder="Search customer or photo" aria-label="Search orders">
         </form>
     </div>
 
     <?php if ($orders === []): ?>
-        <?php empty_state('layers', 'No orders match', 'Try another status filter or clear the search box.'); ?>
+        <?php empty_state('layers', 'No orders match', $autoOnly
+            ? 'No auto-approved orders match these filters. Turn off the Auto-approved filter or try another status.'
+            : 'Try another status filter or clear the search box.'); ?>
     <?php else: ?>
         <div class="table-wrap">
             <table class="table">

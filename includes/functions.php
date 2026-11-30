@@ -248,6 +248,32 @@ function settings_prune_ink_monitor(): void
     settings_all(true);
 }
 
+/**
+ * Reword auto-approval events written before they had their own wording, so an
+ * order the site approved reads the same whichever build accepted it. Guarded
+ * by a marker so the update runs once.
+ */
+function order_events_fix_auto_approval_wording(): void
+{
+    if (setting('auto_approve_events_fixed', '') === '1') {
+        return;
+    }
+
+    try {
+        db_query(
+            "UPDATE order_events
+             SET message = 'Approved automatically; queued for automatic printing.'
+             WHERE status = 'accepted' AND actor = ? AND message = ?",
+            [AUTO_APPROVER_ACTOR, 'Accepted by ' . AUTO_APPROVER_ACTOR . '; queued for automatic printing.']
+        );
+
+        set_setting('auto_approve_events_fixed', '1');
+    } catch (Throwable $e) {
+        // A failed reword must never take a page down; it is retried next request.
+        error_log('[PrintFree] Could not reword automatic approval events: ' . $e->getMessage());
+    }
+}
+
 function site_name(): string
 {
     return setting('site_name', APP_NAME) ?? APP_NAME;
