@@ -92,6 +92,14 @@ if (is_post()) {
             $user['name']
         );
 
+        // With automatic approval on, the order joins the queue at the end of
+        // the upload. A batched upload only counts as finished when the browser
+        // says this was its last batch, so the remaining batches can still be
+        // added to the order while it waits.
+        if (auto_approve_orders() && (!is_ajax_upload() || input('final') === '1')) {
+            accept_order_for_printing($orderId, 'SnapPrints');
+        }
+
         // The browser sends the rest of a large selection as add-photo batches.
         if (is_ajax_upload()) {
             upload_json([

@@ -61,6 +61,29 @@ try {
         print_worker_alive();
     };
 
+    // Automatic approval picks up uploads that never sent their last batch
+    // (failed batch, closed tab). Idle time is measured from the order's last
+    // change, so a slow multi-batch upload is left alone until it settles.
+    if (auto_approve_orders()) {
+        $idlePending = db_all(
+            "SELECT o.id
+             FROM orders o
+             WHERE o.status = 'pending'
+               AND o.updated_at <= ?
+               AND EXISTS (SELECT 1 FROM order_photos p WHERE p.order_id = o.id)",
+            [date('Y-m-d H:i:s', time() - (ORDER_AUTO_APPROVE_GRACE_MINUTES * 60))]
+        );
+
+        foreach ($idlePending as $pendingOrder) {
+            accept_order_for_printing((int) $pendingOrder['id'], 'SnapPrints');
+        }
+
+        if ($idlePending !== []) {
+            $messages[] = count($idlePending) . ' order' . (count($idlePending) === 1 ? '' : 's')
+                . ' approved automatically.';
+        }
+    }
+
     $queuedOrders = (int) db_val(
         "SELECT COUNT(*) FROM orders o
          WHERE o.status = 'accepted'

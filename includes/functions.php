@@ -2796,6 +2796,15 @@ function epson_send_failure(EpsonClient $epson, EpsonException $e, array $photo)
 }
 
 /**
+ * Whether submitted orders join the print queue without an administrator
+ * pressing Accept.
+ */
+function auto_approve_orders(): bool
+{
+    return setting('auto_approve_orders', '0') === '1';
+}
+
+/**
  * Accept an order for automatic printing. Failed or cancelled photos are
  * returned to the queue so a retry starts cleanly.
  */

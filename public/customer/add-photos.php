@@ -93,6 +93,12 @@ try {
         $user['name']
     );
 
+    // The last batch of an upload closes the order, so automatic approval
+    // accepts it here rather than at the first batch.
+    if (auto_approve_orders() && (!is_ajax_upload() || input('final') === '1')) {
+        accept_order_for_printing((int) $order['id'], 'SnapPrints');
+    }
+
     if (is_ajax_upload()) {
         // Details of just the photos added by this batch, so the order page can
         // drop them straight into its photo list while the rest uploads.

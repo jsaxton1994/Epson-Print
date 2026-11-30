@@ -787,6 +787,10 @@
                         body.append(field.name, field.value);
                     });
                     body.set("ajax", "1");
+                    // Mark the batch that closes the upload, so the server can
+                    // approve the order (auto-approval) without grabbing it
+                    // while photos are still arriving.
+                    if (chunkStart + chunk.length >= files.length) body.set("final", "1");
                     chunk.forEach((file) => body.append("photos[]", file));
 
                     const response = await postChunk(endpoint, body, (fraction) => {

@@ -41,6 +41,7 @@ if (is_post()) {
         set_setting('default_paper_size', in_array($paper, $enabled, true) ? $paper : $enabled[0]);
         set_setting('default_print_quality', array_key_exists($quality, quality_options()) ? $quality : 'normal');
         set_setting('accepting_orders', isset($_POST['accepting_orders']) ? '1' : '0');
+        set_setting('auto_approve_orders', isset($_POST['auto_approve_orders']) ? '1' : '0');
 
         flash('success', 'Print settings saved.');
         redirect('admin/site-settings.php');
@@ -201,6 +202,19 @@ app_start('admin', 'site-settings', 'Site Settings', 'The name this site shows, 
                     <span class="choice-text">
                         <strong>Accept new orders</strong>
                         <span>Untick to pause the queue. Customers keep their history and can still sign in.</span>
+                    </span>
+                </label>
+
+                <label class="choice" style="max-width:560px">
+                    <input type="checkbox" name="auto_approve_orders" value="1" <?= auto_approve_orders() ? 'checked' : '' ?>>
+                    <span class="choice-dot"></span>
+                    <span class="choice-text">
+                        <strong>Approve new orders automatically</strong>
+                        <span>
+                            Each order joins the print queue as soon as its photos finish uploading, so nothing waits
+                            for a manual Accept. Turning this on also approves orders already waiting for approval.
+                            Untick to review every new order yourself before it prints.
+                        </span>
                     </span>
                 </label>
 
