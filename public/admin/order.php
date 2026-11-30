@@ -48,23 +48,39 @@ if (is_post()) {
         redirect($back);
     }
 
-    // Force print: a submitted (or failed) order is accepted and the next sheet
-    // goes to the printer straight away, even while maintenance mode is on.
-    // Maintenance stays on for everything else and the one-sheet-at-a-time
-    // rule still applies.
-    if ($action === 'force_print') {
-        if (!in_array($order['status'], ['pending', 'failed'], true)) {
-            flash('error', 'Only submitted orders can be force printed. An order already in the queue prints from the queue.');
+    // Force print from a photo's own row: that one sheet goes to the printer
+    // straight away, even while maintenance mode is on. A submitted order is
+    // accepted first so the photo prints as part of a normal order; maintenance
+    // stays on for everything else and the one-sheet-at-a-time rule still
+    // applies.
+    if ($action === 'force_print_photo') {
+        if ($order['status'] === 'cancelled') {
+            flash('error', 'This order was cancelled, so its photos cannot be printed.');
+            redirect($back);
+        }
+
+        $photoId = (int) input('photo_id', '0');
+        $photo   = null;
+
+        foreach (order_photos($orderId) as $candidate) {
+            if ((int) $candidate['id'] === $photoId) {
+                $photo = $candidate;
+                break;
+            }
+        }
+
+        if ($photo === null) {
+            flash('error', 'That photo is not part of this order.');
+            redirect($back);
+        }
+
+        if (!in_array($photo['status'], ['pending', 'failed'], true)) {
+            flash('info', 'That photo is already on the printer or printed. Use Printed badly — reprint to print it again.');
             redirect($back);
         }
 
         if (!$epson->isConnected()) {
             flash('error', 'Connect the printer in Printer Settings before sending jobs.');
-            redirect($back);
-        }
-
-        if (order_photo_count($orderId) === 0) {
-            flash('error', 'This order has no photos to print.');
             redirect($back);
         }
 
@@ -85,27 +101,15 @@ if (is_post()) {
             redirect($back);
         }
 
-        $next = null;
-
-        foreach (order_photos($orderId) as $candidate) {
-            if (in_array($candidate['status'], ['pending', 'failed'], true)) {
-                $next = $candidate;
-                break;
-            }
-        }
-
-        if ($next === null) {
-            flash('info', 'Every photo in this order is already printed.');
-            redirect($back);
-        }
-
         // Accepting queues the order (and its details sheet) first, so the
         // forced sheet prints as part of a normal order from here on.
-        accept_order_for_printing($orderId, (string) $admin['name']);
+        if (in_array($order['status'], ['pending', 'failed'], true)) {
+            accept_order_for_printing($orderId, (string) $admin['name']);
+        }
 
         @set_time_limit((2 * EPSON_TIMEOUT) + 5);
 
-        $send = send_photo_to_printer($epson, $order, $next, ['pending', 'failed'], true);
+        $send = send_photo_to_printer($epson, $order, $photo, ['pending', 'failed'], true);
 
         sync_order_status($orderId, (string) $admin['name']);
 
@@ -113,19 +117,19 @@ if (is_post()) {
             log_order_event(
                 $orderId,
                 'printing',
-                'Force print: "' . $next['file_name'] . '" was sent to the printer by ' . $admin['name']
+                'Force print: "' . $photo['file_name'] . '" was sent to the printer by ' . $admin['name']
                     . (printing_paused() ? ', overriding maintenance mode for that sheet.' : '.'),
                 (string) $admin['name']
             );
 
-            flash('success', 'Order accepted and one photo sent to the printer now: ' . $next['file_name'] . '.'
+            flash('success', 'Force print: ' . $photo['file_name'] . ' is on its way to the printer.'
                 . (printing_paused()
                     ? ' Maintenance mode was overridden for this sheet — it is still on for the rest of the queue.'
                     : '') );
             redirect($back);
         }
 
-        flash('error', 'The order was accepted, but the photo could not be sent: '
+        flash('error', 'That photo could not be sent: '
             . ($send['error'] !== '' ? $send['error'] : 'Epson did not accept the job.'));
         redirect($back);
     }
@@ -762,16 +766,6 @@ app_start('admin', 'orders', 'Order ' . $order['reference'], $count . ' photo' .
                             </button>
                         </form>
                         <span class="muted" style="font-size:.78rem;align-self:center">The cron queue starts printing after acceptance.</span>
-
-                        <?php if ($epson->isConnected()): ?>
-                            <form method="post" action="<?= e($back) ?>" data-confirm="Accept this order and send its next photo to the printer right now? This goes through even while maintenance mode is on.">
-                                <?= csrf_field() ?>
-                                <input type="hidden" name="action" value="force_print">
-                                <button class="btn btn-soft btn-sm" type="submit" title="Accept and print the next photo now, even while maintenance mode is on">
-                                    <?= icon('printer') ?> Send now
-                                </button>
-                            </form>
-                        <?php endif; ?>
                     <?php endif; ?>
 
                     <?php if ($canPrint): ?>
@@ -964,6 +958,14 @@ app_start('admin', 'orders', 'Order ' . $order['reference'], $count . ' photo' .
                                             <input type="hidden" name="action" value="print_photo">
                                             <input type="hidden" name="photo_id" value="<?= (int) $photo['id'] ?>">
                                             <button class="btn btn-ghost btn-sm" type="submit"><?= icon('printer') ?> Print</button>
+                                        </form>
+                                    <?php endif; ?>
+                                    <?php if (in_array($photo['status'], ['pending', 'failed'], true) && $order['status'] !== 'cancelled'): ?>
+                                        <form method="post" action="<?= e($back) ?>" data-confirm="Force print this photo now? It goes to the printer straight away, even while maintenance mode is on.">
+                                            <?= csrf_field() ?>
+                                            <input type="hidden" name="action" value="force_print_photo">
+                                            <input type="hidden" name="photo_id" value="<?= (int) $photo['id'] ?>">
+                                            <button class="btn btn-soft btn-sm" type="submit" title="Send this photo to the printer now, even while maintenance mode is on"><?= icon('printer') ?> Force print</button>
                                         </form>
                                     <?php endif; ?>
                                     <?php if ($photo['status'] === 'printing'): ?>

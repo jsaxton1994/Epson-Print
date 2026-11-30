@@ -165,14 +165,7 @@ app_start('admin', 'orders', 'Orders', 'Every photo job, with the controls to mo
                                         <input type="hidden" name="action" value="accept">
                                         <button class="btn btn-soft btn-sm" type="submit"><?= icon('check') ?> <?= $order['status'] === 'failed' ? 'Retry' : 'Accept' ?></button>
                                     </form>
-                                    <?php if ($epson->isConnected()): ?>
-                                        <form method="post" action="<?= e(url('admin/order.php')) ?>" data-confirm="Accept this order and send its next photo to the printer right now? This goes through even while maintenance mode is on.">
-                                            <?= csrf_field() ?>
-                                            <input type="hidden" name="id" value="<?= (int) $order['id'] ?>">
-                                            <input type="hidden" name="action" value="force_print">
-                                            <button class="btn btn-primary btn-sm" type="submit" title="Accept and print the next photo now, even while maintenance mode is on"><?= icon('printer') ?> Send now</button>
-                                        </form>
-                                    <?php endif; ?>
+
                                 <?php elseif ($order['status'] === 'accepted' && $epson->isConnected()): ?>
                                     <form method="post" action="<?= e(url('admin/order.php')) ?>" data-confirm="Send the next batch to the printer now? The cron queue does this automatically.">
                                         <?= csrf_field() ?>
