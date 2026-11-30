@@ -173,15 +173,26 @@ final class EpsonClient
      */
     public function preparePhoto(array $order, array $photo): array
     {
-        // The photo is sent exactly as it was uploaded: no resizing, padding or
-        // recompression, so the print is the customer's own file.
-        $bytes = photo_binary($photo);
+        // The photo is fitted to the order's paper first: cropped to the paper's
+        // exact shape and scaled to 300 dpi, so a borderless sheet is filled
+        // evenly by the picture. A photo already in the paper's shape, or one
+        // that cannot be processed, is sent exactly as it was uploaded.
+        try {
+            $prepared = prepare_photo_for_paper($order, $photo);
+        } catch (Throwable $e) {
+            error_log('[PrintFree] Could not fit photo ' . (int) ($photo['id'] ?? 0) . ' to the paper: ' . $e->getMessage());
+            $prepared = null;
+        }
+
+        $bytes = $prepared['data'] ?? photo_binary($photo);
 
         if ($bytes === null) {
             throw new EpsonException('A photo for this order is missing from the database.');
         }
 
-        $extension = strtolower(pathinfo((string) ($photo['file_name'] ?? ''), PATHINFO_EXTENSION)) === 'png' ? 'png' : 'jpg';
+        $extension = $prepared !== null
+            ? 'jpg'
+            : (strtolower(pathinfo((string) ($photo['file_name'] ?? ''), PATHINFO_EXTENSION)) === 'png' ? 'png' : 'jpg');
 
         $jobName = 'PrintFree-' . preg_replace('/[^A-Za-z0-9\-]/', '', (string) $order['reference'])
             . '-P' . max(1, (int) ($photo['position'] ?? 1));

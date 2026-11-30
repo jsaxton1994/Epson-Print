@@ -1,10 +1,11 @@
 <?php
 /**
- * The photo that will be sent to the printer, for admins to check first.
+ * The file that will be sent to the printer, for admins to check first.
  *
- * Nothing is altered: this is the stored upload, which is exactly what Epson
- * receives. `w` returns a smaller version for the inline preview on the order
- * page only.
+ * This is the upload cropped to the order's paper and scaled to a 300 dpi
+ * print — exactly what Epson receives — so the preview shows the framing that
+ * comes out of the printer. `w` returns a smaller version for the inline
+ * preview on the order page only.
  */
 
 declare(strict_types=1);
@@ -16,7 +17,9 @@ require_admin();
 $photoId = (int) input('photo', '0');
 
 $photo = db_one(
-    'SELECT id, file_name, mime_type FROM order_photos WHERE id = ?',
+    'SELECT p.id, p.order_id, p.file_name, p.mime_type, o.paper_size
+     FROM order_photos p JOIN orders o ON o.id = p.order_id
+     WHERE p.id = ?',
     [$photoId]
 );
 
@@ -26,7 +29,14 @@ if ($photo === null) {
     exit('Photo not found.');
 }
 
-$bytes = photo_binary($photo);
+try {
+    $prepared = prepare_photo_for_paper(['paper_size' => (string) $photo['paper_size']], $photo);
+} catch (Throwable $e) {
+    error_log('[PrintFree] Print preview could not fit photo ' . $photoId . ': ' . $e->getMessage());
+    $prepared = null;
+}
+
+$bytes = $prepared['data'] ?? photo_binary($photo);
 
 if ($bytes === null) {
     http_response_code(404);
@@ -34,7 +44,7 @@ if ($bytes === null) {
     exit('Photo data is missing.');
 }
 
-$mime  = order_photo_mime($photo);
+$mime  = $prepared !== null ? 'image/jpeg' : order_photo_mime($photo);
 $width = (int) input('w', '0');
 
 if ($width > 0 && function_exists('imagecreatefromstring') && function_exists('imagescale')) {

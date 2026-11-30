@@ -2952,6 +2952,205 @@ function photo_binary(array $photo): ?string
 }
 
 /**
+ * The width ÷ height of a paper in portrait orientation.
+ */
+function paper_aspect_ratio(string $paperSize): float
+{
+    return match (strtolower($paperSize)) {
+        '5x7'   => 5 / 7,
+        'a4'    => 210 / 297,
+        default => 4 / 6,
+    };
+}
+
+/**
+ * Pixel size of a 300 dpi print on this paper, in the photo's orientation.
+ *
+ * @return array{0:int,1:int}
+ */
+function paper_print_pixels(string $paperSize, bool $landscape): array
+{
+    [$short, $long] = match (strtolower($paperSize)) {
+        '5x7'   => [1500, 2100],
+        'a4'    => [2480, 3508],
+        default => [1200, 1800],
+    };
+
+    return $landscape ? [$long, $short] : [$short, $long];
+}
+
+/**
+ * EXIF orientation (1-8) of a stored JPEG, or 1 when it carries no tag. GD
+ * does not apply the tag itself, so a phone photo would otherwise print on
+ * its side.
+ */
+function photo_exif_orientation(string $bytes, string $mime): int
+{
+    if ($mime !== 'image/jpeg' || !function_exists('exif_read_data')) {
+        return 1;
+    }
+
+    $path = @tempnam(sys_get_temp_dir(), 'pfexif');
+
+    if ($path === false) {
+        return 1;
+    }
+
+    $orientation = 1;
+
+    if (@file_put_contents($path, $bytes) !== false) {
+        $exif = @exif_read_data($path);
+
+        if (is_array($exif) && isset($exif['Orientation'])) {
+            $orientation = (int) $exif['Orientation'];
+        }
+    }
+
+    @unlink($path);
+
+    return ($orientation >= 1 && $orientation <= 8) ? $orientation : 1;
+}
+
+/**
+ * Turn decoded pixels the right way up for their EXIF orientation.
+ */
+function photo_apply_orientation($image, int $orientation)
+{
+    if ($orientation === 1) {
+        return $image;
+    }
+
+    if (in_array($orientation, [2, 4, 5, 7], true) && function_exists('imageflip')) {
+        imageflip($image, in_array($orientation, [2, 5], true) ? IMG_FLIP_HORIZONTAL : IMG_FLIP_VERTICAL);
+    }
+
+    $angle = match ($orientation) {
+        3, 4    => 180,
+        5, 6    => -90,
+        7, 8    => 90,
+        default => 0,
+    };
+
+    if ($angle === 0) {
+        return $image;
+    }
+
+    $rotated = imagerotate($image, $angle, 0);
+
+    if ($rotated === false) {
+        return $image;
+    }
+
+    imagedestroy($image);
+
+    return $rotated;
+}
+
+/**
+ * The bytes actually sent to the printer: the photo cropped to the order's
+ * paper and scaled to a 300 dpi print, so a borderless sheet is filled by the
+ * picture itself instead of the printer's own crop, which takes everything off
+ * the top edge.
+ *
+ * Returns null when the photo already matches the paper, cannot be decoded or
+ * is too large to process safely; the caller then sends the upload unchanged.
+ *
+ * @return array{data:string,mime:string,width:int,height:int}|null
+ */
+function prepare_photo_for_paper(array $order, array $photo): ?array
+{
+    // The details sheet is generated at the paper's ratio already.
+    if (($photo['kind'] ?? 'photo') === 'details') {
+        return null;
+    }
+
+    if (!function_exists('imagecreatefromstring') || !function_exists('imagejpeg')) {
+        return null;
+    }
+
+    $bytes = photo_binary($photo);
+
+    if ($bytes === null) {
+        return null;
+    }
+
+    $info = @getimagesizefromstring($bytes);
+
+    if (!is_array($info)) {
+        return null;
+    }
+
+    $width  = (int) $info[0];
+    $height = (int) $info[1];
+
+    // Decoding a huge image can exhaust memory; those are sent as uploaded.
+    if ($width < 1 || $height < 1 || ($width * $height) > 30_000_000) {
+        return null;
+    }
+
+    $paper         = (string) ($order['paper_size'] ?? '4x6');
+    $portraitRatio = paper_aspect_ratio($paper);
+    $ratio         = $width / $height;
+
+    // Already the paper's shape (within 1%, either orientation): leave the
+    // customer's own file alone rather than re-encode it for nothing.
+    if (abs($ratio - $portraitRatio) < 0.01 || abs($ratio - (1 / $portraitRatio)) < 0.01) {
+        return null;
+    }
+
+    $image = @imagecreatefromstring($bytes);
+
+    if ($image === false) {
+        return null;
+    }
+
+    $image = photo_apply_orientation($image, photo_exif_orientation($bytes, order_photo_mime($photo)));
+
+    $width     = imagesx($image);
+    $height    = imagesy($image);
+    $landscape = $width > $height;
+    $target    = $landscape ? 1 / $portraitRatio : $portraitRatio;
+
+    if (($width / $height) > $target) {
+        $cropWidth  = (int) round($height * $target);
+        $cropHeight = $height;
+    } else {
+        $cropWidth  = $width;
+        $cropHeight = (int) round($width / $target);
+    }
+
+    $srcX = max(0, (int) round(($width - $cropWidth) / 2));
+    $srcY = max(0, (int) round(($height - $cropHeight) / 2));
+
+    [$printWidth, $printHeight] = paper_print_pixels($paper, $landscape);
+
+    $canvas = imagecreatetruecolor($printWidth, $printHeight);
+
+    if ($canvas === false) {
+        imagedestroy($image);
+
+        return null;
+    }
+
+    // Transparent PNGs land on white photo paper, never a black box.
+    imagefill($canvas, 0, 0, imagecolorallocate($canvas, 255, 255, 255));
+    imagecopyresampled($canvas, $image, 0, 0, $srcX, $srcY, $printWidth, $printHeight, $cropWidth, $cropHeight);
+
+    ob_start();
+    $ok   = imagejpeg($canvas, null, 92);
+    $jpeg = ob_get_clean();
+
+    imagedestroy($canvas);
+    imagedestroy($image);
+
+    if (!$ok || !is_string($jpeg) || $jpeg === '') {
+        return null;
+    }
+
+    return ['data' => $jpeg, 'mime' => 'image/jpeg', 'width' => $printWidth, 'height' => $printHeight];
+}
+
+/**
  * Generated thumbnail bytes for a photo, if one was stored.
  */
 function photo_thumbnail(array $photo): ?string
