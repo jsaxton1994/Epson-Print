@@ -178,7 +178,7 @@ app_start('admin', 'customers', $customer['name'], 'Customer since ' . format_da
                     <div class="summary-row"><span>Photos printed</span><strong><?= $photosPrinted ?></strong></div>
                     <div class="summary-row"><span>Photos requested</span><strong><?= $photosTotal ?></strong></div>
                     <div class="summary-row"><span>Completed orders</span><strong><?= (int) $stats['completed'] ?></strong></div>
-                    <div class="summary-row"><span>In queue</span><strong><?= (int) $stats['in_queue'] ?></strong></div>
+                    <div class="summary-row"><span>Orders in progress</span><strong><?= (int) $stats['in_queue'] ?></strong></div>
                     <div class="summary-row"><span>Account</span><strong><?= e(ucfirst((string) $customer['status'])) ?></strong></div>
                 </div>
                 <a class="btn btn-ghost btn-block btn-sm" href="mailto:<?= e($customer['email']) ?>"><?= icon('mail') ?> Email customer</a>
