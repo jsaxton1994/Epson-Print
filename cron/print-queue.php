@@ -75,7 +75,7 @@ try {
         );
 
         foreach ($idlePending as $pendingOrder) {
-            accept_order_for_printing((int) $pendingOrder['id'], 'SnapPrints');
+            accept_order_for_printing((int) $pendingOrder['id'], AUTO_APPROVER_ACTOR);
         }
 
         if ($idlePending !== []) {

@@ -2830,9 +2830,56 @@ function accept_order_for_printing(int $orderId, string $actor): void
     update_order_status(
         $orderId,
         'accepted',
-        'Accepted by ' . $actor . '; queued for automatic printing.',
+        $actor === AUTO_APPROVER_ACTOR
+            ? 'Approved automatically; queued for automatic printing.'
+            : 'Accepted by ' . $actor . '; queued for automatic printing.',
         $actor
     );
+}
+
+/**
+ * Which of these orders the site approved itself, keyed by order id.
+ *
+ * The acceptance event is the record: an administrator's acceptance carries
+ * their name, an automatic one carries AUTO_APPROVER_ACTOR.
+ *
+ * @param int[] $orderIds
+ * @return array<int, true>
+ */
+function order_ids_auto_approved(array $orderIds): array
+{
+    $orderIds = array_values(array_unique(array_filter(array_map('intval', $orderIds))));
+
+    if ($orderIds === []) {
+        return [];
+    }
+
+    $placeholders = implode(', ', array_fill(0, count($orderIds), '?'));
+    $rows = db_all(
+        "SELECT DISTINCT order_id FROM order_events
+         WHERE status = 'accepted' AND actor = ? AND order_id IN (" . $placeholders . ')'
+            . ' ORDER BY order_id ASC',
+        array_merge([AUTO_APPROVER_ACTOR], $orderIds)
+    );
+
+    $approved = [];
+
+    foreach ($rows as $row) {
+        $approved[(int) $row['order_id']] = true;
+    }
+
+    return $approved;
+}
+
+function order_auto_approved(int $orderId): bool
+{
+    return isset(order_ids_auto_approved([$orderId])[$orderId]);
+}
+
+function auto_approved_badge(): string
+{
+    return '<span class="badge badge-neutral" title="The site approved this order itself; no administrator accepted it.">'
+        . icon('sparkles', 'badge-icon') . 'Auto-approved</span>';
 }
 
 /**

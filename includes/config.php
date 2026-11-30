@@ -16,7 +16,7 @@ const APP_NAME    = 'PrintFree';
 
 // Shown centred in the site footer. Bump on every push so the live site
 // makes it obvious which build is deployed (1.0.0 → 1.0.1 → 1.0.2 …).
-const APP_VERSION = '1.17.23';
+const APP_VERSION = '1.17.24';
 const APP_TIMEZONE = 'UTC';
 
 // Set to true only while developing: it prints PHP errors into the page.
@@ -129,6 +129,10 @@ const PRINT_START_WAIT_MINUTES = 3;
 // a closed tab), measured from the order's last change so a slow multi-batch
 // upload is never grabbed halfway through.
 const ORDER_AUTO_APPROVE_GRACE_MINUTES = 10;
+
+// Recorded as the actor on an order's acceptance event when the site approved
+// it itself, so the admin can tell those orders from ones approved by hand.
+const AUTO_APPROVER_ACTOR = 'SnapPrints';
 
 // Fallback sheet time when no completed sheets have been measured yet. High
 // quality 4 x 6 measures 165-199 s on this printer.

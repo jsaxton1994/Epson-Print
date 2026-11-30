@@ -48,6 +48,8 @@ $orders = db_all(
     $params
 );
 
+$autoApproved = order_ids_auto_approved(array_map(static fn (array $order): int => (int) $order['id'], $orders));
+
 $tabs = [
     'all'       => 'All',
     'pending'   => 'New',
@@ -122,7 +124,14 @@ app_start('admin', 'orders', 'Orders', 'Every photo job, with the controls to mo
                                 <span class="doc-meta"><?= e($order['customer_email']) ?></span>
                             </div>
                         </td>
-                        <td><?= status_badge($order['status']) ?></td>
+                        <td>
+                            <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
+                                <?= status_badge($order['status']) ?>
+                                <?php if (isset($autoApproved[(int) $order['id']])): ?>
+                                    <?= auto_approved_badge() ?>
+                                <?php endif; ?>
+                            </div>
+                        </td>
                         <td class="nowrap muted"><?= e(paper_size_label($order['paper_size'])) ?> · <?= $order['color_mode'] === 'mono' ? 'B&W' : 'Colour' ?></td>
                         <td class="nowrap muted"><?= e(time_ago($order['created_at'])) ?></td>
                         <td class="cell-actions">

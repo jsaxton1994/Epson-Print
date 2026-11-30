@@ -600,6 +600,9 @@ app_start('admin', 'orders', 'Order ' . $order['reference'], $count . ' photo' .
                         <div class="detail-sub">
                             <span class="mono"><?= e($order['reference']) ?></span>
                             <?= status_badge($order['status']) ?>
+                            <?php if (order_auto_approved($orderId)): ?>
+                                <?= auto_approved_badge() ?>
+                            <?php endif; ?>
                             <span><?= e(time_ago($order['created_at'])) ?></span>
                         </div>
                     </div>

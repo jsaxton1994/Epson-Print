@@ -97,7 +97,7 @@ if (is_post()) {
         // says this was its last batch, so the remaining batches can still be
         // added to the order while it waits.
         if (auto_approve_orders() && (!is_ajax_upload() || input('final') === '1')) {
-            accept_order_for_printing($orderId, 'SnapPrints');
+            accept_order_for_printing($orderId, AUTO_APPROVER_ACTOR);
         }
 
         // The browser sends the rest of a large selection as add-photo batches.

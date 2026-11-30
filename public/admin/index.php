@@ -389,6 +389,9 @@ app_start('admin', 'dashboard', 'Dashboard', 'Photo queue, printer health and se
         <?php else: ?>
             <span class="device-chip"><?= icon('clock') ?> Queue paused</span>
         <?php endif; ?>
+        <?php if (auto_approve_orders()): ?>
+            <span class="device-chip" title="New orders join the print queue without waiting for an Accept."><?= icon('sparkles') ?> Auto-approval on</span>
+        <?php endif; ?>
     </div>
     <div class="device-actions">
         <form method="post">
@@ -446,7 +449,15 @@ app_start('admin', 'dashboard', 'Dashboard', 'Photo queue, printer health and se
 
 <div class="stats-grid" style="margin-top:20px">
     <?php
-    stat_card('Waiting in queue', (string) $counts['accepted'], 'clock', 'amber', $counts['pending'] > 0 ? $counts['pending'] . ' awaiting acceptance' : 'No new orders');
+    stat_card(
+        'Waiting in queue',
+        (string) $counts['accepted'],
+        'clock',
+        'amber',
+        $counts['pending'] > 0
+            ? $counts['pending'] . ' awaiting acceptance'
+            : (auto_approve_orders() ? 'Auto-approval is on' : 'No new orders')
+    );
     stat_card('Printing now', (string) $counts['printing'], 'printer', 'violet', $printingHint);
     stat_card('Photos printed today', (string) $photosToday, 'check', 'accent', $printedToday . ' ' . ($printedToday === 1 ? 'order' : 'orders'));
     stat_card('Customers', (string) $customerCount, 'users', 'brand');

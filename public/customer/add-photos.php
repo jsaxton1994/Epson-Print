@@ -96,7 +96,7 @@ try {
     // The last batch of an upload closes the order, so automatic approval
     // accepts it here rather than at the first batch.
     if (auto_approve_orders() && (!is_ajax_upload() || input('final') === '1')) {
-        accept_order_for_printing((int) $order['id'], 'SnapPrints');
+        accept_order_for_printing((int) $order['id'], AUTO_APPROVER_ACTOR);
     }
 
     if (is_ajax_upload()) {
