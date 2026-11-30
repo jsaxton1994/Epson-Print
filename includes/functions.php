@@ -3047,10 +3047,13 @@ function photo_apply_orientation($image, int $orientation)
 }
 
 /**
- * The bytes actually sent to the printer: the photo cropped to the order's
- * paper and scaled to a 300 dpi print, so a borderless sheet is filled by the
- * picture itself instead of the printer's own crop, which takes everything off
- * the top edge.
+ * The bytes actually sent to the printer: the whole photo fitted inside the
+ * order's paper at 300 dpi, with the strip the photo cannot fill taken up by a
+ * blurred copy of the photo itself — so nothing is cropped and the sheet has no
+ * white frame around the picture.
+ *
+ * This replaces the printer's own borderless crop, which takes everything off
+ * the top edge once a photo is even slightly narrower than the paper.
  *
  * Returns null when the photo already matches the paper, cannot be decoded or
  * is too large to process safely; the caller then sends the upload unchanged.
@@ -3109,18 +3112,6 @@ function prepare_photo_for_paper(array $order, array $photo): ?array
     $width     = imagesx($image);
     $height    = imagesy($image);
     $landscape = $width > $height;
-    $target    = $landscape ? 1 / $portraitRatio : $portraitRatio;
-
-    if (($width / $height) > $target) {
-        $cropWidth  = (int) round($height * $target);
-        $cropHeight = $height;
-    } else {
-        $cropWidth  = $width;
-        $cropHeight = (int) round($width / $target);
-    }
-
-    $srcX = max(0, (int) round(($width - $cropWidth) / 2));
-    $srcY = max(0, (int) round(($height - $cropHeight) / 2));
 
     [$printWidth, $printHeight] = paper_print_pixels($paper, $landscape);
 
@@ -3134,7 +3125,52 @@ function prepare_photo_for_paper(array $order, array $photo): ?array
 
     // Transparent PNGs land on white photo paper, never a black box.
     imagefill($canvas, 0, 0, imagecolorallocate($canvas, 255, 255, 255));
-    imagecopyresampled($canvas, $image, 0, 0, $srcX, $srcY, $printWidth, $printHeight, $cropWidth, $cropHeight);
+
+    // Background: the photo enlarged to cover the sheet, blurred and darkened,
+    // so the strip around the picture is filled with the picture's own colours
+    // instead of a white frame.
+    $coverScale  = max($printWidth / $width, $printHeight / $height);
+    $coverWidth  = (int) ceil($width * $coverScale);
+    $coverHeight = (int) ceil($height * $coverScale);
+
+    imagecopyresampled(
+        $canvas,
+        $image,
+        (int) round(($printWidth - $coverWidth) / 2),
+        (int) round(($printHeight - $coverHeight) / 2),
+        0,
+        0,
+        $coverWidth,
+        $coverHeight,
+        $width,
+        $height
+    );
+
+    if (function_exists('imagefilter')) {
+        for ($pass = 0; $pass < 3; $pass++) {
+            imagefilter($canvas, IMG_FILTER_GAUSSIAN_BLUR);
+        }
+
+        imagefilter($canvas, IMG_FILTER_BRIGHTNESS, -26);
+    }
+
+    // The photo itself, whole and centred, on top of that background.
+    $fitScale  = min($printWidth / $width, $printHeight / $height);
+    $fitWidth  = max(1, (int) round($width * $fitScale));
+    $fitHeight = max(1, (int) round($height * $fitScale));
+
+    imagecopyresampled(
+        $canvas,
+        $image,
+        (int) round(($printWidth - $fitWidth) / 2),
+        (int) round(($printHeight - $fitHeight) / 2),
+        0,
+        0,
+        $fitWidth,
+        $fitHeight,
+        $width,
+        $height
+    );
 
     ob_start();
     $ok   = imagejpeg($canvas, null, 92);

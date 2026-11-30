@@ -2,10 +2,10 @@
 /**
  * The file that will be sent to the printer, for admins to check first.
  *
- * This is the upload cropped to the order's paper and scaled to a 300 dpi
- * print — exactly what Epson receives — so the preview shows the framing that
- * comes out of the printer. `w` returns a smaller version for the inline
- * preview on the order page only.
+ * This is the upload fitted to the order's paper and scaled to a 300 dpi print
+ * — exactly what Epson receives — so the preview shows the framing that comes
+ * out of the printer. `w` returns a smaller version for the inline preview on
+ * the order page only.
  */
 
 declare(strict_types=1);
