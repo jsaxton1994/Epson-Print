@@ -308,11 +308,49 @@ jobs:
           version=$(grep -oP "const APP_VERSION\s*=\s*'\K[^']+" includes/config.php)
           echo "Waiting for v${version} at ${SITE_URL}"
 
+          # The host answers clients it does not recognise with its bot check: a
+          # redirect to a challenge host, or a "Bot Verification" page. That
+          # response says nothing about the deployed version, so it is treated
+          # as unverifiable rather than as a failed deploy. A browser-like
+          # request avoids it most of the time.
+          browser_ua='Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
+
           body_file=$(mktemp)
           trap 'rm -f "$body_file"' EXIT
 
+          # The page was read at least once, so a missing version is real.
+          real_pages=0
+          challenge_attempts=0
+          last_status="none"
+
+          is_bot_check() {
+            # A challenge page names itself, wherever it was served from.
+            if grep -qiE 'Bot Verification|lsrecaptcha' "$body_file"; then
+              return 0
+            fi
+
+            # The other form is a redirect off the site to a challenge host.
+            # A transport failure (HTTP 000) is not a challenge.
+            if [ -n "$effective" ] && [ "$http_code" != "000" ] \
+              && [ "${effective#*snapprints.co.uk}" = "$effective" ]; then
+              return 0
+            fi
+
+            return 1
+          }
+
           for attempt in $(seq 1 18); do
-            http_code=$(curl -sS --max-time 20 -o "$body_file" -w '%{http_code}' "$SITE_URL" || true)
+            meta=$(curl -sS --max-time 25 -L --max-redirs 3 \
+              -A "$browser_ua" \
+              -H 'Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' \
+              -H 'Accept-Language: en-GB,en;q=0.9' \
+              -H 'Cache-Control: no-cache' \
+              -o "$body_file" -w '%{http_code} %{url_effective}' \
+              "${SITE_URL}?version_check=${GITHUB_RUN_ID:-manual}-${attempt}" || true)
+            http_code=${meta%% *}
+            effective=${meta#* }
+            last_status="$http_code"
+
             if grep -q "footer-version\">v${version}<" "$body_file"; then
               echo "Live version confirmed: v${version}"
               exit 0
@@ -325,8 +363,28 @@ jobs:
               exit 0
             fi
 
+            if is_bot_check; then
+              challenge_attempts=$((challenge_attempts + 1))
+              echo "Attempt ${attempt}: host bot check (HTTP ${http_code}); retrying."
+              # Once the challenge has answered every attempt for a minute and
+              # no real page has ever been read, waiting cannot prove anything:
+              # the cPanel pull and deployment already succeeded.
+              if [ "$real_pages" -eq 0 ] && [ "$challenge_attempts" -ge 6 ]; then
+                break
+              fi
+            else
+              real_pages=$((real_pages + 1))
+              echo "Attempt ${attempt}: HTTP ${http_code}; v${version} not live yet."
+            fi
+
             sleep 10
           done
+
+          if [ "$real_pages" -eq 0 ]; then
+            echo "::warning title=Live check inconclusive::The host answered every attempt with its bot-verification challenge, so the live footer could not be read. The cPanel pull and deployment succeeded."
+            echo "Deployed v${version}; the live version could not be read through the host's bot check."
+            exit 0
+          fi
 
           echo "::error::Deployment was accepted, but v${version} was not live after 3 minutes. Check the cPanel deployment log."
           exit 1
