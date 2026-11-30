@@ -3048,16 +3048,18 @@ function photo_apply_orientation($image, int $orientation)
 
 /**
  * The bytes actually sent to the printer: the whole photo scaled to the
- * order's paper at 300 dpi. The picture fills the sheet edge to edge with no
- * border, no fill and nothing cropped, which means a photo whose shape differs
- * from the paper's is scaled unevenly to reach it (a 9:16 phone shot prints
- * about 19% wider on a 4 x 6 sheet).
+ * order's paper at 300 dpi, with a few millimetres of bleed around the sheet
+ * made from the photo's own mirrored edges.
  *
- * This replaces the printer's own borderless crop, which takes everything off
- * the top edge once a photo is even slightly narrower than the paper.
+ * Borderless printing always overscans — the printer enlarges the sheet a
+ * little so ink reaches the paper's edge, and that growth is taken off one
+ * edge (the top). With the bleed in place the printer's trim lands on the
+ * mirrored strip instead of the picture, so the every pixel of the photo still
+ * lands on the sheet. A photo whose shape differs from the paper's is scaled
+ * unevenly to reach it (a 9:16 phone shot prints about 19% wider on 4 x 6).
  *
- * Returns null when the photo already matches the paper, cannot be decoded or
- * is too large to process safely; the caller then sends the upload unchanged.
+ * Returns null when the photo cannot be decoded or is too large to process
+ * safely; the caller then sends the upload unchanged.
  *
  * @return array{data:string,mime:string,width:int,height:int}|null
  */
@@ -3092,16 +3094,7 @@ function prepare_photo_for_paper(array $order, array $photo): ?array
         return null;
     }
 
-    $paper         = (string) ($order['paper_size'] ?? '4x6');
-    $portraitRatio = paper_aspect_ratio($paper);
-    $ratio         = $width / $height;
-
-    // Already the paper's shape (within 1%, either orientation): leave the
-    // customer's own file alone rather than re-encode it for nothing.
-    if (abs($ratio - $portraitRatio) < 0.01 || abs($ratio - (1 / $portraitRatio)) < 0.01) {
-        return null;
-    }
-
+    $paper = (string) ($order['paper_size'] ?? '4x6');
     $image = @imagecreatefromstring($bytes);
 
     if ($image === false) {
@@ -3116,7 +3109,16 @@ function prepare_photo_for_paper(array $order, array $photo): ?array
 
     [$printWidth, $printHeight] = paper_print_pixels($paper, $landscape);
 
-    $canvas = imagecreatetruecolor($printWidth, $printHeight);
+    $bleed = print_bleed_pixels();
+
+    if ($bleed > 0 && (!function_exists('imagecrop') || !function_exists('imageflip'))) {
+        $bleed = 0;
+    }
+
+    $canvasWidth  = $printWidth + (2 * $bleed);
+    $canvasHeight = $printHeight + (2 * $bleed);
+
+    $canvas = imagecreatetruecolor($canvasWidth, $canvasHeight);
 
     if ($canvas === false) {
         imagedestroy($image);
@@ -3127,9 +3129,12 @@ function prepare_photo_for_paper(array $order, array $photo): ?array
     // Transparent PNGs land on white photo paper, never a black box.
     imagefill($canvas, 0, 0, imagecolorallocate($canvas, 255, 255, 255));
 
-    // The whole photo, stretched to the sheet: every pixel kept, no border and
-    // no fill, so the printer has nothing left to crop or pad.
-    imagecopyresampled($canvas, $image, 0, 0, 0, 0, $printWidth, $printHeight, $width, $height);
+    // The whole photo, stretched onto the sheet itself.
+    imagecopyresampled($canvas, $image, $bleed, $bleed, 0, 0, $printWidth, $printHeight, $width, $height);
+
+    if ($bleed > 0) {
+        print_mirror_bleed($canvas, $bleed, $printWidth, $printHeight);
+    }
 
     ob_start();
     $ok   = imagejpeg($canvas, null, 92);
@@ -3142,7 +3147,55 @@ function prepare_photo_for_paper(array $order, array $photo): ?array
         return null;
     }
 
-    return ['data' => $jpeg, 'mime' => 'image/jpeg', 'width' => $printWidth, 'height' => $printHeight];
+    return ['data' => $jpeg, 'mime' => 'image/jpeg', 'width' => $canvasWidth, 'height' => $canvasHeight];
+}
+
+/**
+ * Bleed in pixels: the few millimetres a borderless print takes off every
+ * edge, at the 300 dpi the photos are prepared at.
+ */
+function print_bleed_pixels(): int
+{
+    return (int) round(PRINT_BLEED_MM / 25.4 * 300);
+}
+
+/**
+ * Fill the bleed around the sheet by mirroring the photo's own edges outward,
+ * including the corners, so the strip the printer trims is a continuation of
+ * the picture instead of a band of another colour.
+ */
+function print_mirror_bleed($canvas, int $bleed, int $sheetWidth, int $sheetHeight): void
+{
+    $edges = [
+        // [x, y, width, height, flip] — crop the edge from the sheet, flip it,
+        // and draw it in the bleed beside that edge.
+        [$bleed, $bleed, $sheetWidth, $bleed, IMG_FLIP_VERTICAL, $bleed, 0],
+        [$bleed, $bleed + $sheetHeight - $bleed, $sheetWidth, $bleed, IMG_FLIP_VERTICAL, $bleed, $bleed + $sheetHeight],
+        [$bleed, $bleed, $bleed, $sheetHeight, IMG_FLIP_HORIZONTAL, 0, $bleed],
+        [$bleed + $sheetWidth - $bleed, $bleed, $bleed, $sheetHeight, IMG_FLIP_HORIZONTAL, $bleed + $sheetWidth, $bleed],
+        [$bleed, $bleed, $bleed, $bleed, IMG_FLIP_BOTH, 0, 0],
+        [$bleed + $sheetWidth - $bleed, $bleed, $bleed, $bleed, IMG_FLIP_BOTH, $bleed + $sheetWidth, 0],
+        [$bleed, $bleed + $sheetHeight - $bleed, $bleed, $bleed, IMG_FLIP_BOTH, 0, $bleed + $sheetHeight],
+        [$bleed + $sheetWidth - $bleed, $bleed + $sheetHeight - $bleed, $bleed, $bleed, IMG_FLIP_BOTH, $bleed + $sheetWidth, $bleed + $sheetHeight],
+    ];
+
+    foreach ($edges as [$x, $y, $w, $h, $flip, $toX, $toY]) {
+        $strip = @imagecrop($canvas, ['x' => $x, 'y' => $y, 'width' => $w, 'height' => $h]);
+
+        if ($strip === false) {
+            continue;
+        }
+
+        if ($flip === IMG_FLIP_BOTH) {
+            imageflip($strip, IMG_FLIP_HORIZONTAL);
+            imageflip($strip, IMG_FLIP_VERTICAL);
+        } else {
+            imageflip($strip, $flip);
+        }
+
+        imagecopy($canvas, $strip, $toX, $toY, 0, 0, $w, $h);
+        imagedestroy($strip);
+    }
 }
 
 /**

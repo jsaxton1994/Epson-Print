@@ -860,7 +860,7 @@ app_start('admin', 'orders', 'Order ' . $order['reference'], $count . ' photo' .
                     <div>
                         <strong>Print preview: <?= e($previewPhoto['file_name']) ?></strong>
                         <p>
-                            The uploaded photo, sent to the printer unchanged on <?= e(paper_size_label($order['paper_size'])) ?> paper — no padding, blur or recompression.
+                            The whole uploaded photo, stretched to fill <?= e(paper_size_label($order['paper_size'])) ?> paper, with a few millimetres of its own mirrored edge around the sheet — that strip is what the borderless print trims, so none of the picture is lost.
                             <a class="print-preview-link" href="<?= e($previewUrl) ?>" target="_blank" rel="noopener">Open full size <?= icon('arrow-right') ?></a>
                         </p>
                     </div>

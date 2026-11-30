@@ -173,10 +173,10 @@ final class EpsonClient
      */
     public function preparePhoto(array $order, array $photo): array
     {
-        // The photo is fitted to the order's paper first: cropped to the paper's
-        // exact shape and scaled to 300 dpi, so a borderless sheet is filled
-        // evenly by the picture. A photo already in the paper's shape, or one
-        // that cannot be processed, is sent exactly as it was uploaded.
+        // The photo is fitted to the order's paper first: stretched to fill the
+        // sheet at 300 dpi with a few millimetres of its own mirrored edge
+        // around it, so the borderless trim lands outside the picture. A photo
+        // that cannot be processed is sent exactly as it was uploaded.
         try {
             $prepared = prepare_photo_for_paper($order, $photo);
         } catch (Throwable $e) {

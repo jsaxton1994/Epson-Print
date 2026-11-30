@@ -16,7 +16,7 @@ const APP_NAME    = 'PrintFree';
 
 // Shown centred in the site footer. Bump on every push so the live site
 // makes it obvious which build is deployed (1.0.0 → 1.0.1 → 1.0.2 …).
-const APP_VERSION = '1.17.31';
+const APP_VERSION = '1.17.32';
 const APP_TIMEZONE = 'UTC';
 
 // Set to true only while developing: it prints PHP errors into the page.
@@ -191,3 +191,8 @@ const EPSON_UPLOAD_TIMEOUT = 120;
 // is tried, and remembered, when the resolved one cannot be reached at all.
 const EPSON_EDGE_FALLBACK_IPS = ['52.85.129.2', '52.85.129.3', '52.85.129.9', '52.85.129.33'];
 const EPSON_PRINTER_MODEL = 'Epson ET-2926';
+
+// Millimetres a borderless print takes off each edge (the printer's own
+// expansion so ink reaches the paper edge). Photos are prepared with this much
+// mirrored bleed around the sheet, so that trim never reaches the picture.
+const PRINT_BLEED_MM = 3.0;
