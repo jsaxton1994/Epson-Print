@@ -36,13 +36,16 @@ if (is_post()) {
     }
 }
 
+// "In queue" is every order still to be printed, including the one on the
+// printer now: an order that is printing is not queued any more, but it is
+// still work this customer is waiting on.
 $stats = db_one(
     "SELECT COUNT(*) AS total,
             COALESCE(SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END), 0) AS completed,
-            COALESCE(SUM(CASE WHEN status IN ('pending', 'accepted') THEN 1 ELSE 0 END), 0) AS pending
+            COALESCE(SUM(CASE WHEN status IN ('pending', 'accepted', 'printing') THEN 1 ELSE 0 END), 0) AS in_queue
      FROM orders WHERE user_id = ?",
     [$customerId]
-) ?? ['total' => 0, 'completed' => 0, 'pending' => 0];
+) ?? ['total' => 0, 'completed' => 0, 'in_queue' => 0];
 
 $photosTotal = (int) db_val(
     'SELECT COUNT(*) FROM order_photos p JOIN orders o ON o.id = p.order_id WHERE o.user_id = ?' . order_photo_only('p'),
@@ -175,7 +178,7 @@ app_start('admin', 'customers', $customer['name'], 'Customer since ' . format_da
                     <div class="summary-row"><span>Photos printed</span><strong><?= $photosPrinted ?></strong></div>
                     <div class="summary-row"><span>Photos requested</span><strong><?= $photosTotal ?></strong></div>
                     <div class="summary-row"><span>Completed orders</span><strong><?= (int) $stats['completed'] ?></strong></div>
-                    <div class="summary-row"><span>In queue</span><strong><?= (int) $stats['pending'] ?></strong></div>
+                    <div class="summary-row"><span>In queue</span><strong><?= (int) $stats['in_queue'] ?></strong></div>
                     <div class="summary-row"><span>Account</span><strong><?= e(ucfirst((string) $customer['status'])) ?></strong></div>
                 </div>
                 <a class="btn btn-ghost btn-block btn-sm" href="mailto:<?= e($customer['email']) ?>"><?= icon('mail') ?> Email customer</a>
